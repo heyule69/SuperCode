@@ -3,6 +3,8 @@ use serde_json::Value;
 use std::path::Path;
 use tokio::process::Command;
 
+pub(crate) const HOST_PROVIDER_ENV: &str = "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST";
+
 const MANAGED_ENV: &[&str] = &[
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
@@ -41,6 +43,13 @@ pub(crate) fn configure(
             }
         }
     }
+    // Recent CLIs skip native OAuth in host-managed mode. Only API connections
+    // supply their own credentials; official and local routes use native login.
+    if route_id == crate::session_config::LOCAL || config["official"] == true {
+        command.env_remove(HOST_PROVIDER_ENV);
+    } else {
+        command.env(HOST_PROVIDER_ENV, "1");
+    }
     crate::official_accounts::configure_in(command, data_dir, "claude", config)
 }
 
@@ -59,6 +68,7 @@ mod tests {
             command.env(key, "inherited-fixture");
         }
         command.env("CLAUDE_CONFIG_DIR", "other-account");
+        command.env("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1");
         configure(
             &mut command,
             base,
@@ -70,6 +80,7 @@ mod tests {
         for key in MANAGED_ENV {
             assert_eq!(env.get(OsStr::new(key)), Some(&None), "{key}");
         }
+        assert_eq!(env.get(OsStr::new("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST")), Some(&None));
         let directory = crate::official_accounts::account_directory(base, "claude", &id).unwrap();
         assert_eq!(
             env.get(OsStr::new("CLAUDE_CONFIG_DIR")),
@@ -81,9 +92,11 @@ mod tests {
     fn managed_api_applies_only_selected_connection_after_cleanup() {
         let mut command = Command::new("unused-fixture");
         command.env("CLAUDE_CODE_OAUTH_TOKEN", "inherited-fixture");
+        command.env("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "0");
         configure(&mut command, Path::new("."), "api-fixture", &json!({"env":{"ANTHROPIC_AUTH_TOKEN":"selected-fixture","ANTHROPIC_BASE_URL":"http://127.0.0.1:1234","ignored":123}})).unwrap();
         let env = command.as_std().get_envs().collect::<BTreeMap<_, _>>();
         assert_eq!(env.get(OsStr::new("CLAUDE_CODE_OAUTH_TOKEN")), Some(&None));
+        assert_eq!(env.get(OsStr::new("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST")), Some(&Some(OsStr::new("1"))));
         assert_eq!(
             env.get(OsStr::new("ANTHROPIC_AUTH_TOKEN")),
             Some(&Some(OsStr::new("selected-fixture")))
@@ -106,6 +119,7 @@ mod tests {
     fn local_connection_preserves_user_environment() {
         let mut command = Command::new("unused-fixture");
         command.env("CLAUDE_CODE_USE_VERTEX", "user-fixture");
+        command.env("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1");
         configure(
             &mut command,
             Path::new("."),
@@ -119,5 +133,16 @@ mod tests {
             Some(&Some(OsStr::new("user-fixture")))
         );
         assert!(!env.contains_key(OsStr::new("ANTHROPIC_API_KEY")));
+        assert_eq!(env.get(OsStr::new("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST")), Some(&None));
+    }
+
+    #[test]
+    fn official_connection_uses_the_native_login_without_claiming_host_credentials() {
+        let mut command = Command::new("unused-fixture");
+        command.env("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1");
+        configure(&mut command, Path::new("."), crate::session_config::OFFICIAL, &json!({"official":true,"env":{}})).unwrap();
+        let env = command.as_std().get_envs().collect::<BTreeMap<_, _>>();
+        assert_eq!(env.get(OsStr::new("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST")), Some(&None));
+        assert!(!env.contains_key(OsStr::new("CLAUDE_CONFIG_DIR")));
     }
 }

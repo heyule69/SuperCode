@@ -130,7 +130,6 @@ async fn claude_summary(
     if let Some(model) = context.launch_model {
         command.args(["--model", model.as_str()]);
     }
-    command.env("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1");
     let project = app.state::<AppState>().store.session_workspace(&session)?;
     let mut child = command
         .current_dir(project.path)

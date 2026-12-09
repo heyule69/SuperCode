@@ -279,6 +279,7 @@ pub(crate) fn claude_command(
         "CLAUDE_CODE_USE_BEDROCK",
         "CLAUDE_CODE_USE_VERTEX",
         "CLAUDE_CODE_USE_FOUNDRY",
+        crate::claude_connection::HOST_PROVIDER_ENV,
     ] {
         c.env_remove(name);
     }
