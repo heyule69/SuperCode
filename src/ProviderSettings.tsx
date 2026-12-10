@@ -6,8 +6,9 @@ import { AgentIcon, ProviderIcon } from './AgentIcon';
 import { call, desktop } from './api';
 import type { AgentProfile, Provider, ProviderSettings as Config } from './types';
 import { connectionIds, mergeVisibleOrder, moveConnection, nativeConnectionSource, providerAgents, visibleProviderIds, type ConnectionOrder } from './providerOrder';
-import { agentProtocols, officialProvider, protocolLabels, providersForAgent } from './providerCapabilities';
+import { agentProtocols, googlePlanAgent, officialProvider, protocolLabels, providersForAgent } from './providerCapabilities';
 import OfficialAccounts from './OfficialAccounts';
+import { GooglePlanAccount } from './GooglePlanAccount';
 import { ModelPagination, pageModels } from './ModelPagination';
 import { MagpieMenu } from './MagpieMenu';
 import { ClaudeModelMapping } from './ClaudeModelMapping';
@@ -56,11 +57,20 @@ export default function ProviderSettings({ profiles, officialAgents, order, runn
     }).catch(e => { if (!disposed) setError(String(e)); }).finally(() => { if (!disposed) setAccountsChecking(false); });
     return () => { disposed = true; };
   }, []);
+  useEffect(() => {
+    if (!desktop || importing || managingAccounts || !googlePlanAgent(agentTab)) return;
+    let disposed = false;
+    void call<AccountStatus[]>('list_provider_accounts', { agent: agentTab, force: false }).then(rows => {
+      const row = rows.find(row => row.agent === agentTab);
+      if (!disposed && row) setAccount(previous => ({ ...previous, [agentTab]: row }));
+    }).catch(() => {});
+    return () => { disposed = true; };
+  }, [agentTab, importing, managingAccounts]);
   async function refreshAccounts() {
     setAccountsChecking(true);
     try {
-      const rows = await call<AccountStatus[]>('list_provider_accounts', { force: true });
-      setAccount(Object.fromEntries(rows.map(row => [row.connectionId ?? row.agent, row])));
+      const rows = await call<AccountStatus[]>('list_provider_accounts', { force: true, ...(googlePlanAgent(agentTab) ? { agent: agentTab } : {}) });
+      setAccount(previous => ({ ...(googlePlanAgent(agentTab) ? previous : {}), ...Object.fromEntries(rows.map(row => [row.connectionId ?? row.agent, row])) }));
       const failed = rows.filter(row => row.error);
       if (failed.length) throw new Error(failed.map(row => row.error).join('；'));
     } finally { setAccountsChecking(false); }
@@ -195,14 +205,21 @@ export default function ProviderSettings({ profiles, officialAgents, order, runn
     await updated();
     setMessage('已移除 Magpie 连接；Magpie 本身继续运行，聊天记录保留。');
   }
+  function closeAccounts() { setManagingAccounts(false); setAdding(false); }
+  const accountView = googlePlanAgent(agentTab)
+    ? <GooglePlanAccount key={agentTab} agent={agentTab} current={completeIds[0] === '@official'} back={closeAccounts}
+        onStatus={loggedIn => setAccount(previous => ({ ...previous, [agentTab]: { loggedIn } }))}
+        updated={() => updated(agentTab)}/>
+    : <OfficialAccounts agent={agentTab} runningConnections={runningConnections} back={closeAccounts}
+        updated={async resetAgent => { await refreshAccounts(); await updated(resetAgent); }}/>;
   return <div className="provider-settings">
     <div className="settings-page-heading"><h2>模型供应商</h2><div>{!desktop ? <span className="preview-label" title="预览模式不保存密钥，不调用模型">预览</span> : null}<button className="quiet-button" disabled={!desktop || working || accountsChecking} onClick={() => void run(async () => { await refreshAccounts(); await updated(); })}><RefreshCw size={15} className={accountsChecking ? 'spin' : ''}/>{accountsChecking ? '检查中…' : '刷新连接'}</button><button className="quiet-button" disabled={working} onClick={() => { setImporting(true); setManagingAccounts(false); setConfig(null); setNativeId(null); setAdding(false); setError(''); setMessage(''); }}><Download size={15} />CC Switch 导入</button><MagpieMenu added={magpieAdded} count={magpieCount} busy={working} run={run} use={useMagpie}/><button className="primary-button" disabled={working} onClick={() => { setAdding(true); setManagingAccounts(false); setImporting(false); setConfig(null); setNativeId(null); setSearch(''); setError(''); setMessage(''); }}><Plus size={15} />添加</button></div></div>
     <div className="provider-tabs" role="tablist" aria-label="按 Agent 分类">{providerAgents.map(a => <button key={a.id} role="tab" id={`providers-${a.id}-tab`} aria-controls="provider-connections" aria-selected={agentTab === a.id} className={agentTab === a.id ? 'selected' : ''} disabled={working || managingAccounts} onClick={() => { setAgentTab(a.id); setConfig(null); setNativeId(null); setConnectionSearch(''); setSearch(''); setMessage(''); setSelectedIds([]); setDeleteIds([]); clearDrag(); }}><AgentIcon agent={a.id}/>{a.name}<span>{visibleProviderIds(a.id, profiles, loggedInAgents, order).length}</span></button>)}</div>
     {error ? <p className="cc-error" role="alert">{error}</p> : null}
     {message ? <p className="provider-feedback" role="status"><Check size={15} />{message}</p> : null}
-    <div className="provider-view">{mappingProfile ? <ClaudeModelMapping key={mappingProfile.id} profile={mappingProfile} busy={working} inUse={!!runningConnections.claude?.includes(mappingProfile.id)} back={() => setMappingProfile(null)} save={mapping => void run(async () => { await call('save_claude_model_mapping', { id: mappingProfile.id, mapping }); await updated(); setMessage('Claude 模型映射已保存，从下一次发送生效。'); })}/> : importing ? <Suspense fallback={<p className="muted">加载中…</p>}><CCSwitchSettings agent={agentTab} busy={working} runningConnections={runningConnections} updated={updated} back={() => setImporting(false)} /></Suspense> : managingAccounts ? <OfficialAccounts agent={agentTab} runningConnections={runningConnections} back={() => { setManagingAccounts(false); setAdding(false); }} updated={async resetAgent => { await refreshAccounts(); await updated(resetAgent); }}/> : adding ? <div className="provider-picker">
+    <div className="provider-view">{mappingProfile ? <ClaudeModelMapping key={mappingProfile.id} profile={mappingProfile} busy={working} inUse={!!runningConnections.claude?.includes(mappingProfile.id)} back={() => setMappingProfile(null)} save={mapping => void run(async () => { await call('save_claude_model_mapping', { id: mappingProfile.id, mapping }); await updated(); setMessage('Claude 模型映射已保存，从下一次发送生效。'); })}/> : importing ? <Suspense fallback={<p className="muted">加载中…</p>}><CCSwitchSettings agent={agentTab} busy={working} runningConnections={runningConnections} updated={updated} back={() => setImporting(false)} /></Suspense> : managingAccounts ? accountView : adding ? <div className="provider-picker">
       <div className="provider-picker-heading"><h3>添加 {providerAgents.find(a => a.id === agentTab)?.name} 连接</h3><button className="quiet-button" disabled={working} onClick={() => setAdding(false)}><ArrowLeft size={15} />返回</button></div>
-      {official ? <div className="provider-official-section"><h4>官方账号</h4><button className="provider-preset official-login-card" disabled={working || !desktop} onClick={() => { setManagingAccounts(true); setAdding(false); setError(''); setMessage(''); }}><span className={`provider-mark mark-${official.id}`}><ProviderIcon provider={official.id}/></span><span><strong>{official.name}</strong><small>浏览器登录 · 支持多个账号</small></span><ChevronRight size={16}/></button></div> : null}
+      {official ? <div className="provider-official-section"><h4>官方账号</h4><button className="provider-preset official-login-card" disabled={working || !desktop} onClick={() => { setManagingAccounts(true); setAdding(false); setError(''); setMessage(''); }}><span className={`provider-mark mark-${official.id}`}><ProviderIcon provider={official.id}/></span><span><strong>{official.name}</strong><small>{googlePlanAgent(agentTab) ? '使用原版 CLI 登录' : '浏览器登录 · 支持多个账号'}</small></span><ChevronRight size={16}/></button></div> : null}
       <div className="provider-api-heading"><h4>{official ? '第三方 / API 连接' : 'API 连接'}</h4><span>{agentProtocols[agentTab].map(id => protocolLabels[id]).join(' / ')}</span></div>
       <div className="search-field"><Search size={16} /><input autoFocus value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索供应商" aria-label="搜索供应商" /></div>
       <div className="provider-preset-grid">{pickerProviders.map(({ p, name, subtitle }) => <button key={p.id} className="provider-preset" disabled={working} onClick={() => choose(p)}><span className={`provider-mark mark-${p.id}`}><ProviderIcon provider={p.id} name={name} mark={p.mark}/></span><span><strong>{name}</strong><small>{subtitle}</small></span><ChevronRight size={15} /></button>)}</div>
@@ -240,7 +257,7 @@ export default function ProviderSettings({ profiles, officialAgents, order, runn
       <div className="provider-save-actions">{working ? <LoaderCircle size={15} className="spin" /> : null}<button className="quiet-button" disabled={!desktop || working || connectionBusy || !config.model.trim() || (!config.official && !config.baseUrl.trim())} title="先保存，再发送测试请求；按供应商规则计费" onClick={() => void run(async () => { const id = await save(); if (!id) return; const result = await call<{ model: string }>('test_provider_connection', { id }); setMessage(config.official ? '官方账号可用' : `连接成功 · ${result.model}`); })}>{config.official ? '检查账号' : '测试'}</button><button className="quiet-button" disabled={!desktop || working || connectionBusy || !config.model.trim()} onClick={() => void run(async () => { await save(); })}>保存</button><button className="primary-button" disabled={!desktop || working || connectionBusy || !config.model.trim()} onClick={() => void run(async () => { await save(true); })}>保存为默认</button></div></div>
     </div> : <div className="provider-overview">
       <div className="search-field"><Search size={15} /><input aria-label="搜索模型连接" placeholder="搜索连接或模型" value={connectionSearch} onChange={e => { setConnectionSearch(e.target.value); clearDrag(); }} /></div>
-      <p className="provider-order-hint">{connectionSearch.trim() ? '清空搜索后可调整顺序' : !ids.length ? accountsChecking && ['codex', 'claude', 'gemini'].includes(agentTab) ? '正在检查本机官方登录…' : '添加连接或从 CC Switch 导入' : visibleConnections.every(c => c.p?.providerId === 'magpie') ? 'Magpie 连接由其应用管理，使用时保持运行' : `拖动调整顺序并设置 ${providerAgents.find(a => a.id === agentTab)?.name} 新聊天默认`}</p>
+      <p className="provider-order-hint">{connectionSearch.trim() ? '清空搜索后可调整顺序' : !ids.length ? accountsChecking && official ? '正在检查本机官方登录…' : '添加连接或从 CC Switch 导入' : visibleConnections.every(c => c.p?.providerId === 'magpie') ? 'Magpie 连接由其应用管理，使用时保持运行' : `拖动调整顺序并设置 ${providerAgents.find(a => a.id === agentTab)?.name} 新聊天默认`}</p>
       {visibleConnections.some(c => c.p?.providerId !== 'magpie') ? <div className="provider-selection-controls"><label><input ref={selectAll} type="checkbox" aria-label="全选当前可删除连接" checked={allSelected} disabled={!desktop || working || !deletableVisibleIds.length} onChange={e => setSelectedIds(previous => e.target.checked ? [...new Set([...previous.filter(canDelete), ...deletableVisibleIds])] : previous.filter(id => !deletableVisibleIds.includes(id)))}/>全选可删除连接</label><span>{selected.length ? `已选择 ${selected.length} 个` : '可多选删除'}</span><button className="quiet-button" disabled={!desktop || working || !selected.length} onClick={() => setDeleteIds(selected)}><Trash2 size={14}/>删除所选{selected.length ? ` (${selected.length})` : ''}</button></div> : null}
       {deleteIds.length ? <div className="provider-delete-confirm" role="group" aria-label="确认删除连接"><p>删除 {deleteIds.length} 个连接：{deleteIds.map(id => profiles.find(p => p.id === id)?.name ?? id).join('、')}？</p><p>这些连接及已保存的 API Key 将被移除，已有聊天记录保留。</p>{deletionBlocked ? <p role="status">所选连接正在使用或已变更，请取消后重新选择。</p> : null}<div><button className="quiet-button" disabled={working} onClick={() => setDeleteIds([])}>取消</button><button className="danger-button" disabled={!desktop || working || deletionBlocked} onClick={() => void run(async () => { await deleteConnections(deleteIds); })}>确认删除 {deleteIds.length} 个连接</button></div></div> : null}
       <div ref={providerList} className="provider-scroll" id="provider-connections" role="tabpanel" aria-labelledby={`providers-${agentTab}-tab`}>

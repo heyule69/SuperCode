@@ -11,6 +11,10 @@ use tauri::{AppHandle, Emitter, Manager};
 pub const LOCAL: &str = "@local";
 pub const OFFICIAL: &str = "@official";
 
+pub(crate) fn supports_official(agent: &str) -> bool {
+    matches!(agent, "claude" | "codex" | "gemini") || crate::native_agents::google_plan::provider(agent).is_some()
+}
+
 // A conservative portable-history budget, not a claim about a model's token window.
 // Native sessions let their Agent manage compaction; cross-connection histories are
 // normalized because vendor-specific tool/thinking blocks may be incompatible.

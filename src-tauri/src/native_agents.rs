@@ -20,6 +20,7 @@ use tokio::{
 };
 mod gemini;
 pub(crate) mod gemini_accounts;
+pub(crate) mod google_plan;
 mod mapper;
 mod requests;
 use mapper::*;
@@ -883,12 +884,17 @@ async fn start_for(
     permission: &str,
     startup_model: Option<&str>,
 ) -> Result<(Arc<Client>, mpsc::Receiver<Value>, Value), String> {
-    let launch = crate::agents::resolve(app, agent)?;
     let mut config = app
         .state::<AppState>()
         .store
         .route(agent, session.map(|s| s.id.as_str()))?
         .config;
+    let launch = if config["official"] == true && google_plan::provider(agent).is_some() {
+        google_plan::require_model(agent, startup_model.or_else(|| session.and_then(|s| s.model.as_deref())))?;
+        google_plan::launch(app, agent)?
+    } else {
+        crate::agents::resolve(app, agent)?
+    };
     config = gateway_startup_model(config, startup_model.or_else(|| session.and_then(|s| s.model.as_deref())));
     if agent == "gemini" {
         config = gemini::startup_model(
@@ -919,7 +925,11 @@ async fn start_configured(
     let mut args = vec![];
     if agent == "opencode" {
         args.push("acp".into());
-        env.extend(opencode_environment(&config, permission));
+        if config["official"] == true {
+            env.push(("OPENCODE_CONFIG_CONTENT".into(), google_plan::opencode_config(&config, permission).to_string()));
+        } else {
+            env.extend(opencode_environment(&config, permission));
+        }
     } else if agent == "gemini" {
         let home = gemini::home(
             &app.state::<AppState>().data_dir,
@@ -1533,6 +1543,8 @@ pub async fn send(
                 client
                     .request("set_model", json!({"provider":provider,"modelId":id}), 30)
                     .await?;
+            } else if s.agent == "opencode" && (config["official"] == true || defaults["configOptions"].as_array().is_some_and(|options| options.iter().any(|option| option["id"] == "model"))) {
+                client.request("session/set_config_option", json!({"sessionId":native,"configId":"model","value":model}), 30).await?;
             } else {
                 client
                     .request(
@@ -1859,7 +1871,12 @@ pub async fn summary(
         {
             return Err("摘要连接与会话引擎不匹配".into());
         }
-        let launch = crate::agents::resolve(app, &session.agent)?;
+        let launch = if route.config["official"] == true && google_plan::provider(&session.agent).is_some() {
+            google_plan::require_model(&session.agent, session.model.as_deref())?;
+            google_plan::launch(app, &session.agent)?
+        } else {
+            crate::agents::resolve(app, &session.agent)?
+        };
         start_configured(
             app,
             &session.agent,
@@ -1896,6 +1913,9 @@ pub async fn summary(
         if let Some(model)=session.model.as_deref() {
             let model=if session.agent=="gemini" {wire_model(&config,model)}else if config["baseUrl"].is_string(){format!("supercode/{}",wire_model(&config,model))}else{model.to_owned()};
             if session.agent=="pi" { let(p,id)=model.split_once('/').ok_or("Pi 模型缺少供应商")?;summary_request(&client,&mut rx,"set_model",json!({"provider":p,"modelId":id})).await?; }
+            else if session.agent == "opencode" && config["official"] == true {
+                summary_request(&client, &mut rx, "session/set_config_option", json!({"sessionId":native,"configId":"model","value":model})).await?;
+            }
             else { summary_request(&client,&mut rx,"session/set_model",json!({"sessionId":native,"modelId":model})).await?; }
         }
         let t=Turn { client:client.clone(),requests:Arc::new(Mutex::new(HashMap::new())),session:session.id.clone(),native,turn:format!("{purpose}-{}",uuid::Uuid::new_v4()),agent:session.agent.clone(),stopped:AtomicBool::new(false),accepting:AtomicBool::new(false),inputs_pending:AtomicU64::new(0),input_done:Notify::new(),settled:AtomicBool::new(false),prompt_accepted:AtomicBool::new(false),prompt_ready:Notify::new(),started:AtomicBool::new(false),stop_done:AtomicBool::new(true),signature:String::new() };

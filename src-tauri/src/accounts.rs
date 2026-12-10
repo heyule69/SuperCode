@@ -12,7 +12,7 @@ use tokio::sync::Mutex;
 #[derive(Default)]
 pub struct Accounts {
     cache: Mutex<BTreeMap<String, (Instant, Value)>>,
-    checks: [Mutex<()>; 3],
+    checks: [Mutex<()>; 5],
 }
 impl Accounts {
     pub(crate) async fn get(
@@ -34,6 +34,8 @@ impl Accounts {
             "codex" => 0,
             "claude" => 1,
             "gemini" => 2,
+            "opencode" if account_id.is_none() => 3,
+            "pi" if account_id.is_none() => 4,
             _ => return Err("不支持此 Agent 的官方账号".into()),
         };
         let _check = self.checks[index].lock().await;
@@ -73,7 +75,7 @@ pub async fn list_provider_accounts(
         }
     }
     let mut rows = if let Some(agent) = agent.as_deref() {
-        if !matches!(agent, "codex" | "claude" | "gemini") {
+        if !crate::session_config::supports_official(agent) {
             return Err("不支持此 Agent 的官方账号".into());
         }
         vec![one(agent, force.unwrap_or(false), &app).await]
@@ -83,7 +85,16 @@ pub async fn list_provider_accounts(
             one("claude", force.unwrap_or(false), &app),
             one("gemini", force.unwrap_or(false), &app)
         );
-        vec![codex, claude, gemini]
+        let mut rows = vec![codex, claude, gemini];
+        // OpenCode and Pi may start a CLI just to check auth. Only check the
+        // selected engine or an existing plan connection on settings refresh.
+        let orders = app.state::<AppState>().store.connection_orders()?;
+        for agent in ["opencode", "pi"] {
+            if orders.get(agent).is_some_and(|ids| ids.first().is_some_and(|id| id == crate::session_config::OFFICIAL)) {
+                rows.push(one(agent, force.unwrap_or(false), &app).await);
+            }
+        }
+        rows
     };
     for profile in app
         .state::<AppState>()
@@ -285,6 +296,78 @@ pub(crate) fn claude_command(
     }
     Ok(c)
 }
+
+pub(crate) async fn read_claude_limits(
+    app: &AppHandle,
+    account_id: Option<&str>,
+) -> Result<Value, String> {
+    let mut command = claude_command(app, &[
+        "--print", "--verbose", "--input-format", "stream-json",
+        "--output-format", "stream-json", "--strict-mcp-config", "--no-session-persistence",
+        "--mcp-config", r#"{"mcpServers":{}}"#,
+    ])?;
+    let state = app.state::<AppState>();
+    let config = json!({"official":true,"accountId":account_id});
+    crate::official_accounts::configure_in(&mut command, &state.data_dir, "claude", &config)?;
+    let mut child = command.current_dir(&state.data_dir)
+        .kill_on_drop(true)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|_| "无法启动 Claude Code 额度查询")?;
+    let _job = process::JobGuard::attach(&child)?;
+    let input = child.stdin.take().ok_or("无法连接 Claude Code stdin")?;
+    let output = child.stdout.take().ok_or("无法连接 Claude Code stdout")?;
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        read_claude_usage(input, tokio::io::BufReader::new(output)),
+    )
+    .await
+    .map_err(|_| "查询 Claude Code 官方额度超时".to_owned())
+    .and_then(|value| value);
+    let _ = child.kill().await;
+    result
+}
+
+async fn read_claude_usage<W, R>(mut input: W, mut output: R) -> Result<Value, String>
+where
+    W: tokio::io::AsyncWrite + Unpin,
+    R: tokio::io::AsyncBufRead + Unpin,
+{
+    use tokio::io::AsyncWriteExt;
+    for (id, request) in [
+        ("supercode-init", json!({"subtype":"initialize","hooks":{},"skills":[]})),
+        ("supercode-usage", json!({"subtype":"get_usage","skip_behaviors":true})),
+    ] {
+        let mut frame = serde_json::to_vec(&json!({
+            "type":"control_request","request_id":id,"request":request,
+        })).map_err(|_| "Claude Code 额度查询参数无效")?;
+        frame.push(b'\n');
+        input.write_all(&frame).await.map_err(|_| "Claude Code 额度连接已关闭")?;
+        input.flush().await.map_err(|_| "Claude Code 额度连接已关闭")?;
+        loop {
+            let frame = crate::runtime::read_frame(&mut output).await?
+                .ok_or("Claude Code 额度连接已关闭")?;
+            let value: Value = serde_json::from_slice(&frame).map_err(|_| "Claude Code 额度数据无效")?;
+            if value["type"] == "control_request" {
+                return Err("Claude Code 额度读取期间需要额外操作".into());
+            }
+            let response = &value["response"];
+            if value["type"] == "control_response" && response["request_id"] == id {
+                if response["subtype"] != "success" {
+                    return Err("当前 Claude Code 未能读取官方额度".into());
+                }
+                if id == "supercode-usage" {
+                    return Ok(response["response"].clone());
+                }
+                break;
+            }
+        }
+    }
+    Err("Claude Code 未返回额度数据".into())
+}
+
 #[tauri::command]
 pub async fn official_account_status(agent: String, app: AppHandle) -> Result<Value, String> {
     app.state::<Accounts>().get(&agent, true, &app).await
@@ -302,6 +385,9 @@ async fn read_official_status(
     account_id: Option<&str>,
     app: &AppHandle,
 ) -> Result<Value, String> {
+    if crate::native_agents::google_plan::provider(agent).is_some() {
+        return crate::native_agents::google_plan::status(app, agent).await;
+    }
     if agent == "codex" {
         return crate::official_models::status(app, account_id);
     }
@@ -458,6 +544,28 @@ mod tests {
             .await
             .unwrap()
             .is_none());
+    }
+
+    #[tokio::test]
+    async fn claude_quota_uses_only_account_control_messages() {
+        let mut input = Vec::new();
+        let responses = concat!(
+            "{\"type\":\"control_response\",\"response\":{\"request_id\":\"supercode-init\",\"subtype\":\"success\",\"response\":{}}}\n",
+            "{\"type\":\"system\",\"subtype\":\"notice\"}\n",
+            "{\"type\":\"control_response\",\"response\":{\"request_id\":\"supercode-usage\",\"subtype\":\"success\",\"response\":{\"rate_limits_available\":true}}}\n",
+        );
+        let usage = read_claude_usage(&mut input, BufReader::new(responses.as_bytes())).await.unwrap();
+        assert_eq!(usage["rate_limits_available"], true);
+        let frames: Vec<Value> = std::str::from_utf8(&input).unwrap().lines()
+            .map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(frames.len(), 2);
+        assert!(frames.iter().all(|frame| frame["type"] == "control_request"));
+        assert_eq!(frames[0]["request"]["subtype"], "initialize");
+        assert_eq!(frames[1]["request"], json!({"subtype":"get_usage","skip_behaviors":true}));
+        let mut input = Vec::new();
+        let approval = b"{\"type\":\"control_request\",\"request_id\":\"tool\",\"request\":{\"subtype\":\"can_use_tool\"}}\n";
+        assert!(read_claude_usage(&mut input, BufReader::new(&approval[..])).await.is_err());
+        assert_eq!(std::str::from_utf8(&input).unwrap().lines().count(), 1);
     }
 
     #[tokio::test]

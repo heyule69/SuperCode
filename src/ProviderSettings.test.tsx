@@ -43,6 +43,27 @@ it('counts only configured suppliers and confirmed official logins, with no CLI 
   expect(node.textContent).not.toContain('本机 CLI 配置');expect(node.textContent).not.toContain('Claude 官方账号');
   await act(async()=>tab('opencode').click());expect(node.textContent).toContain('暂无已配置连接');expect(node.querySelector('.provider-sort-row')).toBeNull();
 });
+it('connects Google AI Ultra through the selected original CLI and updates the new-chat default', async () => {
+  const updated = vi.fn(async () => {});
+  for (const agent of ['opencode', 'pi']) {
+    const command = agent === 'pi' ? 'pi auth login google-ai-ultra' : 'opencode auth login google-ai-plan';
+    mocks.call.mockImplementation(async (method, args) => method === 'list_provider_accounts' && args.agent === agent
+      ? [{ agent, loggedIn: args.force }] : []);
+    await render({}, updated);
+    await act(async () => tab(agent).click());
+    await act(async () => button('添加').click());
+    await act(async () => providerCard('Google AI Ultra').click());
+    expect(node.querySelector('code')?.textContent).toBe(command);
+    expect(button('设为新聊天默认').disabled).toBe(true);
+    await act(async () => button('检查本机登录').click());
+    expect(mocks.call).toHaveBeenCalledWith('list_provider_accounts', { agent, force: true });
+    expect(node.textContent).toContain('Google AI Ultra 已连接');
+    await act(async () => button('设为新聊天默认').click());
+    expect(mocks.call).toHaveBeenCalledWith('use_official_account', { agent, accountId: null });
+    expect(updated).toHaveBeenLastCalledWith(agent);
+    await act(async () => button('所有连接').click());
+  }
+});
 it('passes the active Agent to CC Switch import and switches its scope with the provider tab',async()=>{
   const original=mocks.call.getMockImplementation()!;
   const path='C:\\Users\\全新用户\\.cc-switch\\cc-switch.db';

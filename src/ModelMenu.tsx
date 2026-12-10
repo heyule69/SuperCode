@@ -5,7 +5,7 @@ import { magpieGatewayText, useMagpieGateway } from './useMagpieGateway';
 import { useMagpieCatalogs } from './useMagpieCatalogs';
 import { useOfficialCatalogs } from './useOfficialCatalogs';
 import { useCodexSpeeds } from './useCodexSpeeds';
-import { filterModelGroups, isKimiSource, modelGroups, sourceLabel, type ModelOption } from './modelPicker';
+import { filterModelGroups, isKimiSource, magpieProviderLabel, modelGroups, sourceLabel, type ModelOption } from './modelPicker';
 import type { AgentProfile, Model, ModelSource } from './types';
 import { useFloatingLayer } from './useFloatingLayer';
 import { ProviderIcon } from './AgentIcon';
@@ -13,6 +13,7 @@ import type { ConnectionOrder } from './providerOrder';
 import { MODEL_PAGE_SIZE, ModelPagination, pageModels } from './ModelPagination';
 import { effortLabels, modelReasoningEfforts, modelReasoningKnown } from './modelReasoning';
 import { CodexReasoningSlider } from './CodexReasoningSlider';
+import { googlePlanAgent, officialProvider } from './providerCapabilities';
 
 function ModelSetting({ label, value, options, choose }: { label: string; value: string; options: { value: string; label: string; disabled?: boolean; title?: string }[]; choose: (value: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -71,14 +72,18 @@ interface Props {
 export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profiles, activeProfile, source, busy, loading, agent, choose, reload, manage, effort, setEffort, serviceTier, setServiceTier, hasConversation, connectionId, order, codexRevision }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<string | null>(null);
+  const [selectionFilter, setSelectionFilter] = useState<{ connectionId: string; upstreamProvider?: string } | null>(null);
+  const filter = selectionFilter?.connectionId ?? null;
+  const upstreamFilter = selectionFilter?.upstreamProvider ?? null;
   const [page, setPage] = useState(0);
   const pendingFocus = useRef<string | null>(null);
   const [left, setLeft] = useState(0);
   const [listHeight, setListHeight] = useState<number>();
   const [accounts, setAccounts] = useState<{ agent: string; ids: string[] }>({ agent: '', ids: [] });
   const loggedInAgents = accounts.agent === agent ? accounts.ids : [];
-  const checkingAccounts = desktop && ['claude', 'codex', 'gemini'].includes(agent) && accounts.agent !== agent;
+  const currentId = connectionId ?? activeProfile?.id ?? '';
+  const inspectAccounts = !!officialProvider(agent) && (!googlePlanAgent(agent) || open || currentId === '@official');
+  const checkingAccounts = desktop && inspectAccounts && accounts.agent !== agent;
   const [accountWarning, setAccountWarning] = useState('');
   const [accountRevision, setAccountRevision] = useState(0);
   const refreshedAccount = useRef(0);
@@ -90,7 +95,6 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
   const popover = useRef<HTMLDivElement>(null);
   const [updatingCodex, setUpdatingCodex] = useState(false);
   const [updateWarning, setUpdateWarning] = useState('');
-  const currentId = connectionId ?? activeProfile?.id ?? '';
   const { catalogs: magpieCatalogs, loading: loadingMagpie, warning: magpieWarning, refresh: refreshMagpie } = useMagpieCatalogs(open, agent, currentId, profiles);
   const currentCatalog = useMemo(() => catalogLoaded && source?.available === true ? { data: models, source } : undefined, [catalogLoaded, models, source]);
   const official = useOfficialCatalogs(true, agent, currentId, profiles, loggedInAgents, currentCatalog);
@@ -105,12 +109,18 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
   const selectedSource = selected?.source;
   const needsProvider = !groups.length && !loading && !checkingAccounts;
   const selectedName = selected?.displayName ?? (needsProvider ? '添加模型供应商' : (loading || checkingAccounts) && !currentGroup ? '正在检查连接…' : '选择模型');
-  const visible = useMemo(() => filterModelGroups(groups, search, filter), [groups, search, filter]);
+  const visible = useMemo(() => filterModelGroups(groups, search, filter, upstreamFilter), [groups, search, filter, upstreamFilter]);
   const options = useMemo(() => visible.flatMap(group => group.options), [visible]);
   const currentPage = pageModels(options, page);
   const pageKeys = new Set(currentPage.items.map(option => option.key));
   // Verified connections remain browsable while their model catalogs load.
   const available = groups;
+  const magpieFilters = useMemo(() => available.flatMap(group => {
+    if (group.source.providerId !== 'magpie') return [];
+    const providers = new Set(group.options.flatMap(option => option.upstreamProvider ? [option.upstreamProvider] : []));
+    return [...providers].sort((a, b) => magpieProviderLabel(a).localeCompare(magpieProviderLabel(b)))
+      .map(provider => ({ connectionId: group.id, provider, name: magpieProviderLabel(provider) }));
+  }), [available]);
   const efforts = modelReasoningEfforts(agent, selected, selectedSource);
   const chosenEffort = efforts.includes(effort) ? effort : '';
   const effectiveEffort = chosenEffort || (efforts.includes(selected?.defaultReasoningEffort ?? '') ? selected?.defaultReasoningEffort : undefined);
@@ -149,7 +159,7 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
   function close(focus = false) { setOpen(false); if (focus) trigger.current?.focus({ preventScroll: true }); }
   useEffect(() => { if (busy) setOpen(false); }, [busy]);
   useEffect(() => {
-    if (!desktop || !['claude', 'codex', 'gemini'].includes(agent)) return;
+    if (!desktop || !inspectAccounts) return;
     let disposed = false;
     setAccountWarning('');
     const force = refreshedAccount.current !== accountRevision;
@@ -159,7 +169,7 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
       if (!disposed) setAccountWarning(rows.filter(row => row.agent === agent && row.error).map(row => row.error).join('\n'));
     }).catch(error => { if (!disposed) { setAccounts({ agent, ids: [] }); setAccountWarning(`无法读取官方账号：${String(error)}`); } });
     return () => { disposed = true; };
-  }, [agent, profiles, accountRevision]);
+  }, [agent, profiles, accountRevision, inspectAccounts]);
   useLayoutEffect(() => {
     if (!open) return;
     const host = anchor.current?.closest<HTMLElement>('.workspace,.side-chat');
@@ -221,7 +231,7 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
   return <div className="composer-menu-anchor" ref={anchor}>
     <button ref={trigger} type="button" className="composer-chip model-chip" aria-label={needsProvider ? '添加模型供应商' : '选择模型'} aria-haspopup={needsProvider ? undefined : 'dialog'} aria-expanded={open} disabled={busy}
       title={[selectedName, selectedSource && sourceLabel(selectedSource), selected && `模型 ID：${selected.model}`, effortName && `推理强度：${effortName}${!effort && effectiveEffort ? '（默认）' : ''}`].filter(Boolean).join('\n')}
-      onClick={() => { if (needsProvider) { manage(); return; } setOpen(v => !v); setSearch(''); setFilter(null); pendingFocus.current = null; setPage(Math.floor(Math.max(0, groups.flatMap(group => group.options).findIndex(option => option.selected)) / MODEL_PAGE_SIZE)); if (!open && desktop && !loading && (magpieCurrent || !models.length)) reload(magpieCurrent ? true : undefined); }}>
+      onClick={() => { if (needsProvider) { manage(); return; } setOpen(v => !v); setSearch(''); setSelectionFilter(null); pendingFocus.current = null; setPage(Math.floor(Math.max(0, groups.flatMap(group => group.options).findIndex(option => option.selected)) / MODEL_PAGE_SIZE)); if (!open && desktop && !loading && (magpieCurrent || !models.length)) reload(magpieCurrent ? true : undefined); }}>
       {selectedSource?.mark ? <span className="model-provider-mark" aria-hidden="true"><ProviderIcon provider={selectedSource.providerId} name={selectedSource.connectionName || selectedSource.providerName} mark={selectedSource.mark}/></span> : null}
       <span className="model-chip-name">{selectedName}</span>
       {effortName ? <span className="model-chip-effort" title={`推理强度：${effortName}`}>{effortName}</span> : null}
@@ -234,9 +244,10 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
         <Search size={15}/><input ref={searchInput} aria-label="搜索模型菜单" placeholder="搜索模型或供应商" value={search} onChange={e => { setSearch(e.target.value); setPage(0); pendingFocus.current = null; }} />
         <button type="button" className="icon-button" aria-label="刷新模型" title="刷新模型" disabled={loading || loadingMagpie || official.loading || busy || !desktop} onClick={() => { reload(true); refreshMagpie(); official.refresh(); speeds.refresh(); setAccountRevision(value => value + 1); }}>{loading || loadingMagpie || official.loading ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}</button>
       </div>
-      {available.length > 1 ? <div className="model-provider-filters" role="group" aria-label="按供应商筛选">
-        <button type="button" aria-pressed={filter === null} onClick={() => { setFilter(null); setPage(0); }}>全部</button>
-        {available.map(g => <button type="button" key={g.id} aria-pressed={filter === g.id} title={sourceLabel(g.source)} onClick={() => { setFilter(g.id); setPage(0); }}><ProviderIcon provider={g.source.providerId} name={connectionLabel(g.source)} mark={g.source.mark}/><span>{connectionLabel(g.source)}</span></button>)}
+      {available.length > 1 || magpieFilters.length > 0 ? <div className="model-provider-filters" role="group" aria-label="按供应商筛选">
+        <button type="button" aria-pressed={filter === null} onClick={() => { setSelectionFilter(null); setPage(0); }}>全部</button>
+        {available.map(g => <button type="button" key={g.id} aria-pressed={filter === g.id && upstreamFilter === null} title={sourceLabel(g.source)} onClick={() => { setSelectionFilter({ connectionId: g.id }); setPage(0); }}><ProviderIcon provider={g.source.providerId} name={connectionLabel(g.source)} mark={g.source.mark}/><span>{connectionLabel(g.source)}</span></button>)}
+        {magpieFilters.map(({ connectionId, provider, name }) => <button type="button" key={JSON.stringify([connectionId, provider])} aria-label={`Magpie · ${name}`} aria-pressed={filter === connectionId && upstreamFilter === provider} onClick={() => { setSelectionFilter({ connectionId, upstreamProvider: provider }); setPage(0); }}><span>{name}</span></button>)}
       </div> : null}
       <div ref={list} className="model-menu-scroll" style={{ maxHeight: listHeight }} role="menu" aria-label="可用模型">
         {visible.filter(group => !group.options.length || group.options.some(option => pageKeys.has(option.key))).map(group => <div className="model-source-group" key={group.id}>
@@ -246,6 +257,7 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
             title={`模型 ID：${option.rawIds.join(' / ')}${option.context === '1M' ? '\n已配置 Claude Code 1M 上下文参数' : ''}`}
             onClick={() => void select(option)}>
             <span className="model-option-copy"><strong>{option.displayName}</strong>{option.context ? <span className="model-context-badge">{option.context}</span> : null}</span>
+            {option.upstreamProvider !== undefined ? <span className="model-option-provider" title={magpieProviderLabel(option.upstreamProvider)}>{magpieProviderLabel(option.upstreamProvider)}</span> : null}
             <span className="model-option-check">{option.selected ? <Check size={15} /> : null}</span>
           </button>)}
         </div>)}

@@ -1,12 +1,15 @@
 import { expect, it } from 'vitest';
 import { connectionIds, mergeVisibleOrder, moveConnection, visibleProviderIds } from './providerOrder';
 import type { AgentProfile } from './types';
-it('keeps native OpenCode and Pi routes, orders their providers, and never invents an official account', () => {
+it('keeps native OpenCode and Pi routes and only shows a verified Google AI Ultra login', () => {
   for (const agent of ['opencode', 'pi']) {
-    expect(connectionIds(agent, [], [], {})).toEqual(['@local']);
+    expect(connectionIds(agent, [], [], {})).toEqual(['@local', '@official']);
     const own = { id: 'api', agent, name: 'API', model: 'm', current: true, hasCredential: true };
-    expect(connectionIds(agent, [own], [], { [agent]: ['api', '@official', '@local'] })).toEqual(['api', '@local']);
-    expect(connectionIds(agent, [own], [], { [agent]: ['@local', 'api'] })).toEqual(['@local', 'api']);
+    const order = { [agent]: ['api', '@official', '@local'] };
+    expect(connectionIds(agent, [own], [], order)).toEqual(order[agent]);
+    expect(visibleProviderIds(agent, [own], [], order)).toEqual(['api']);
+    expect(visibleProviderIds(agent, [own], [agent], order)).toEqual(['api', '@official']);
+    expect(connectionIds(agent, [own], [], { [agent]: ['@local', 'api'] })).toEqual(['@local', 'api', '@official']);
   }
 });
 

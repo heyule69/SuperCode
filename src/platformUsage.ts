@@ -7,7 +7,7 @@ export interface PlatformUsage {
   connectionId: string; agent: string; providerId?: string; providerName: string; connectionName: string; planName?: string | null;
   windows: AllowanceWindow[]; balances: { label: string; amount: number; currency: string }[]; queriedAt: number;
 }
-export interface QuotaConnection { connectionId: string; agent: string; connectionName: string; source: ModelSource }
+export interface QuotaConnection { connectionId: string; agent: string; connectionName: string; source: ModelSource; official?: boolean }
 type CachedUsage = { revision: string; at: number; value: PlatformUsage | null; known?: PlatformUsage; knownAt?: number };
 type UsageRequest = { revision: string; force: boolean; promise: Promise<PlatformUsage | null> };
 export class UsageQueries {

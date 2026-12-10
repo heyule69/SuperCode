@@ -367,13 +367,55 @@ fn codex_windows(v: &Value) -> Vec<Window> {
     }
     windows
 }
+fn claude_windows(report: &Value) -> Vec<Window> {
+    if report["rate_limits_available"] != true {
+        return Vec::new();
+    }
+    let limits = &report["rate_limits"];
+    let window = |value: &Value, label: String, minutes: f64| {
+        Some(Window {
+            label,
+            remaining_percent: 100.0 - percent(&value["utilization"])?,
+            reset_at: reset(&value["resets_at"]),
+            window_duration_mins: Some(minutes),
+            scope: "model",
+        })
+    };
+    let mut windows: Vec<_> = [
+        ("five_hour", "5 小时额度", 300.0),
+        ("seven_day", "周额度（所有模型）", 10080.0),
+        ("seven_day_opus", "Opus 周额度", 10080.0),
+        ("seven_day_sonnet", "Sonnet 周额度", 10080.0),
+        ("seven_day_oauth_apps", "第三方应用周额度", 10080.0),
+    ].into_iter().filter_map(|(key, label, minutes)| window(&limits[key], label.into(), minutes)).collect();
+    for model in limits["model_scoped"].as_array().into_iter().flatten().take(16) {
+        let Some(name) = model["display_name"].as_str().map(str::trim)
+            .filter(|name| !name.is_empty() && name.len() <= 100 && !name.chars().any(char::is_control))
+        else { continue };
+        let label = format!("{name} 周额度");
+        if !windows.iter().any(|w| w.label == label) {
+            windows.extend(window(model, label, 10080.0));
+        }
+    }
+    windows
+}
+
 async fn query(agent: &str, route: &Route, app: &AppHandle) -> Option<Usage> {
     let source = route.source(agent);
     let mut plan_name = source["planName"].as_str().map(str::to_owned);
-    let (windows, balances) = if agent == "codex"
-        && (route.config["official"] == true
-            || route.profile.as_ref().is_some_and(|p| p.is_official()))
-    {
+    let official = route.config["official"] == true || route.profile.as_ref().is_some_and(|p| p.is_official());
+    let (windows, balances) = if agent == "claude" && official {
+        let report = crate::accounts::read_claude_limits(app, route.config["accountId"].as_str()).await.ok()?;
+        plan_name = match report["subscription_type"].as_str() {
+            Some("pro") => Some("Claude Pro".into()),
+            Some("max") => Some("Claude Max".into()),
+            Some("ultra") => Some("Claude Ultra".into()),
+            Some("team") => Some("Claude Team".into()),
+            Some("enterprise") => Some("Claude Enterprise".into()),
+            _ => plan_name,
+        };
+        (claude_windows(&report), Vec::new())
+    } else if agent == "codex" && official {
         let limits = if let Some(id) = route.config["accountId"].as_str() {
             if let Some(value) = app
                 .state::<AppState>()
@@ -467,6 +509,7 @@ pub struct QuotaConnection {
     agent: String,
     connection_name: String,
     source: Value,
+    official: bool,
 }
 fn connection(route: &Route, agent: &str) -> QuotaConnection {
     let source = route.source(agent);
@@ -487,6 +530,7 @@ fn connection(route: &Route, agent: &str) -> QuotaConnection {
         agent: agent.into(),
         connection_name: name.into(),
         source,
+        official: route.config["official"] == true || route.profile.as_ref().is_some_and(|p| p.is_official()),
     }
 }
 // Return safe display metadata; only official candidates need a cached login check.
@@ -500,13 +544,7 @@ pub async fn get_quota_connections(app: AppHandle) -> Result<Vec<QuotaConnection
     .map_err(|e| e.to_string())??;
     let mut visible = Vec::new();
     for item in candidates {
-        let official = item.connection_id == crate::session_config::OFFICIAL
-            || app
-                .state::<AppState>()
-                .store
-                .profile(&item.agent, &item.connection_id)?
-                .is_some_and(|p| p.is_official());
-        if !official
+        if !item.official
             || crate::chat_connection::check(&app, &item.agent, None, Some(&item.connection_id))
                 .await
                 .is_ok()
@@ -844,3 +882,19 @@ mod tests {
             .contains("must-not-leak"));
     }
 }
+    #[test]
+    fn claude_quota_uses_subscription_windows_and_preserves_real_zeroes() {
+        let report = serde_json::json!({"rate_limits_available":true,"rate_limits":{
+            "five_hour":{"utilization":42.5,"resets_at":"2026-12-10T15:00:00Z"},
+            "seven_day":{"utilization":100},
+            "seven_day_opus":{"utilization":0},
+            "seven_day_sonnet":{"utilization":null},
+            "model_scoped":[{"display_name":"Fable","utilization":65},{"display_name":"Invalid","utilization":200}]
+        }});
+        let windows = claude_windows(&report);
+        assert_eq!(windows.iter().map(|window| window.remaining_percent).collect::<Vec<_>>(), [57.5, 0.0, 100.0, 35.0]);
+        assert_eq!(windows[0].reset_at.as_deref(), Some("2026-12-10T15:00:00Z"));
+        assert_eq!(windows[3].label, "Fable 周额度");
+        assert!(claude_windows(&serde_json::json!({"rate_limits_available":true,"rate_limits":null})).is_empty());
+        assert!(claude_windows(&serde_json::json!({"rate_limits_available":false,"rate_limits":report["rate_limits"]})).is_empty());
+    }

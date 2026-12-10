@@ -1,6 +1,7 @@
 import catalog from '../resources/providers.json';
 import type { AgentProfile, Model, ModelCatalog, ModelSource } from './types';
 import { nativeConnectionSource, visibleProviderIds, type ConnectionOrder } from './providerOrder';
+import { officialProvider } from './providerCapabilities';
 
 export interface ModelOption extends Model {
   key: string;
@@ -11,6 +12,17 @@ export interface ModelOption extends Model {
   selected: boolean;
 }
 export interface ModelGroup { id: string; source: ModelSource; options: ModelOption[] }
+
+const magpieProviderNames: Readonly<Record<string, string>> = {
+  codex: 'ChatGPT', 'chatgpt-api': 'ChatGPT API', claude: 'Claude Code', cursor: 'Cursor',
+  zcode: 'ZCode', workbuddy: 'WorkBuddy', 'workbuddy-ai': 'WorkBuddy AI', qoder: 'Qoder',
+  'qoder-cn': 'Qoder CN', copilot: 'GitHub Copilot', gemini: 'Gemini CLI', antigravity: 'Antigravity',
+  group: '路由组',
+};
+
+export function magpieProviderLabel(provider: string) {
+  return provider ? Object.hasOwn(magpieProviderNames, provider) ? magpieProviderNames[provider] : provider : '供应商未标注';
+}
 
 export function sourceForProfile(profile: AgentProfile): ModelSource {
   if (profile.officialAccount && profile.accountId) return { ...nativeConnectionSource(profile.agent, '@official'), connectionName: profile.name };
@@ -60,7 +72,10 @@ function optionsFor(models: Model[], source: ModelSource, connectionId: string, 
     const existing = options.get(identity);
     const selected = current && modelIdentity(value, source) === identity;
     const context = /\[1m\]$/i.test(model.model) && isKimiSource(source) ? '1M' : model.model === 'k3-256k' && isKimiSource(source) ? '256K' : undefined;
-    if (!existing) options.set(identity, { ...model, key: `${connectionId}:${identity}`, connectionId, source, displayName: modelName(model, source), rawIds: [model.model], context, selected });
+    const upstreamProvider = source.providerId === 'magpie'
+      ? model.upstreamProvider ?? /^([a-z\d_.-]{1,80})\/.+/i.exec(model.model)?.[1] ?? ''
+      : undefined;
+    if (!existing) options.set(identity, { ...model, key: `${connectionId}:${identity}`, connectionId, source, displayName: modelName(model, source), rawIds: [model.model], context, selected, upstreamProvider });
     else {
       if (!existing.rawIds.includes(model.model)) existing.rawIds.push(model.model);
       existing.context ??= context;
@@ -82,7 +97,7 @@ export function modelGroups({ models, catalogLoaded = false, catalogs = {}, prof
   const currentId = connectionId ?? activeProfile?.id ?? '';
   const currentProfile = profiles.find(p => p.agent === agent && p.id === currentId);
   const legacyOfficial = agent === 'codex' && currentId === '@local' && source?.available === true && source.connectionName === 'ChatGPT 官方账号';
-  const officialRoute = ['claude', 'codex', 'gemini'].includes(agent) && (currentId === '@official' || !!currentProfile?.officialAccount || legacyOfficial);
+  const officialRoute = !!officialProvider(agent) && (currentId === '@official' || !!currentProfile?.officialAccount || legacyOfficial);
   const officialCurrent = agent === 'codex' && officialRoute && !currentProfile?.accountId;
   const accountKey = currentProfile?.accountId ? currentId : agent;
   const verifiedAgents = officialRoute && source?.available === false ? loggedInAgents.filter(id => id !== accountKey) : officialRoute && source?.available === true && !accountsLoaded ? [...new Set([...loggedInAgents, accountKey])] : loggedInAgents;
@@ -106,7 +121,14 @@ export function modelGroups({ models, catalogLoaded = false, catalogs = {}, prof
   });
 }
 
-export function filterModelGroups(groups: ModelGroup[], search: string, connectionId: string | null): ModelGroup[] {
+export function filterModelGroups(groups: ModelGroup[], search: string, connectionId: string | null, upstreamProvider: string | null = null): ModelGroup[] {
   const query = search.trim().toLowerCase();
-  return groups.filter(g => connectionId === null || g.id === connectionId).map(g => ({ ...g, options: g.options.filter(m => `${m.displayName} ${m.rawIds.join(' ')} ${sourceLabel(m.source)} ${m.context ?? ''}`.toLowerCase().includes(query)) })).filter(g => g.options.length > 0 || !query);
+  return groups.filter(g => connectionId === null || g.id === connectionId).map(g => ({
+    ...g,
+    options: g.options.filter(m => {
+      if (upstreamProvider !== null && m.upstreamProvider !== upstreamProvider) return false;
+      const owner = m.upstreamProvider === undefined ? '' : magpieProviderLabel(m.upstreamProvider);
+      return `${m.displayName} ${m.rawIds.join(' ')} ${sourceLabel(m.source)} ${m.context ?? ''} ${owner}`.toLowerCase().includes(query);
+    }),
+  })).filter(g => g.options.length > 0 || (!query && upstreamProvider === null));
 }

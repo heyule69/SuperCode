@@ -38,6 +38,7 @@
 .model-popover .model-option.selected, .model-popover .model-option.selected:hover { background:var(--model-selected); }
 .model-popover .model-option-copy { display:flex; align-items:center; gap:7px; flex:1; min-width:0; }
 .model-popover .model-option strong { font-size:var(--model-menu-size); font-weight:500; min-width:0; }
+.model-popover .model-option-provider { max-width:36%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:max(11px, calc(var(--model-menu-size) - 1px)); }
 .model-popover .model-context-badge { color:var(--muted); font-size:calc(var(--ui-size) - 2px); border:1px solid var(--line); border-radius:5px; padding:1px 5px; flex:none; }
 .model-popover .model-option-check { display:inline-flex; justify-content:center; flex:none; width:17px; min-width:17px; min-height:16px; }
 .model-popover .model-menu-empty { padding:32px 16px; text-align:center; color:var(--muted); font-size:var(--ui-size); }

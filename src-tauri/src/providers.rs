@@ -119,6 +119,9 @@ fn bundled_catalog() -> &'static Value {
 
 /// Display metadata only: never send a URL, credential or CLI configuration to the picker.
 pub fn model_source(config: &Value, agent: &str, connection_name: Option<&str>) -> Value {
+    if config["official"] == true && crate::native_agents::google_plan::provider(agent).is_some() {
+        return json!({"providerId":"google","providerName":"Google","connectionName":"Google AI Ultra","planName":"Google AI Ultra","mark":"G"});
+    }
     if agent == "gemini" && config["official"] == true {
         return json!({"providerId":"google","providerName":"Google","connectionName":connection_name.unwrap_or("Google 官方账号"),"mark":"G"});
     }
@@ -376,6 +379,11 @@ pub fn catalog_models(config: &Value) -> Value {
     json!({"data":model_ids(config).into_iter().map(|id| {
         let mut row = crate::model_context::catalog_row(config, &id);
         if row["displayName"].is_null() { row["displayName"] = json!(id); }
+        if crate::magpie::is_magpie(config) {
+            if let Some(owner) = crate::magpie::model_owner(&config["modelMetadata"][&id]["upstreamProvider"], &id) {
+                row["upstreamProvider"] = json!(owner);
+            }
+        }
         row.as_object_mut().unwrap().extend(json!({"id":id,"model":id,"isDefault":Some(id.as_str())==default.as_deref()}).as_object().unwrap().clone());
         row
     }).collect::<Vec<_>>()})
@@ -1075,9 +1083,17 @@ pub(crate) async fn fetch_models(s: &Settings, secret: Option<&str>) -> Result<(
             normalized.push(normalized_row);
         }
         let normalized = json!({"data": normalized});
-        let safe = if s.provider_id == "magpie" {
+        let mut safe = if s.provider_id == "magpie" {
             crate::model_context::api_catalog_with_limit(&normalized, model_limit)
         } else { crate::model_context::api_catalog(&normalized) };
+        if s.provider_id == "magpie" {
+            for row in normalized["data"].as_array().into_iter().flatten() {
+                let Some(id) = row["id"].as_str() else { continue };
+                if let Some(owner) = crate::magpie::model_owner(&row["owned_by"], id) {
+                    safe[id]["upstreamProvider"] = json!(owner);
+                }
+            }
+        }
         // A later page can repeat a model with fewer fields. Keep previously
         // discovered capabilities instead of replacing the whole entry.
         for (id, fields) in safe.as_object().unwrap() {
@@ -1543,6 +1559,7 @@ mod tests {
         for (agent, protocol, suffix) in [("claude","anthropic",""),("codex","responses","/v1"),
             ("opencode","chat","/v1"),("pi","anthropic","/v1"),("gemini","gemini","/v1beta")] {
             let response = json!({"data":[{"id":"fixture/test-reasoner","display_name":"Magpie 测试模型",
+                "owned_by":"cursor","apiKey":"must-not-copy",
                 "context_length":262144,"reasoning":true,"supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]},
                 {"id":"models/literal[1m]","reasoning":false}]});
             let (base, peer) = model_peer(vec![response.clone(),response]).await;
@@ -1562,6 +1579,9 @@ mod tests {
             assert_eq!(live_metadata.as_ref().map(|(_, metadata)| metadata), Some(&metadata));
             assert_eq!(catalog["data"][0]["model"], "fixture/test-reasoner");
             assert_eq!(catalog["data"][0]["displayName"], "Magpie 测试模型");
+            assert_eq!(catalog["data"][0]["upstreamProvider"], "cursor");
+            assert_eq!(catalog["data"][1]["upstreamProvider"], "models");
+            assert!(!metadata.to_string().contains("must-not-copy"));
             assert_eq!(catalog["data"][0]["contextWindow"], 262144);
             assert_eq!(catalog["data"][0]["supportedReasoningEfforts"], json!([{"reasoningEffort":"low"},{"reasoningEffort":"high"}]));
             let requests = peer.await.unwrap();

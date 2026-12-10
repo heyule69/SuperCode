@@ -74,7 +74,7 @@ pub(crate) fn order(conn: &Connection, agent: &str) -> Result<Vec<String>> {
             }
         });
     let mut available: Vec<_> = ids.into_iter().filter(|id| !aliases.contains(id)).collect();
-    if matches!(agent, "codex" | "claude" | "gemini") {
+    if crate::session_config::supports_official(agent) {
         available.push(OFFICIAL.into());
     }
     // Keep the pre-existing CLI route available, without adding it to accounts

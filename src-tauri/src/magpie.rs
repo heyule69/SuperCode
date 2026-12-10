@@ -20,6 +20,18 @@ pub(crate) const UNAVAILABLE: &str = "Magpie 网关未连接。请先打开 Magp
 
 pub(crate) fn is_magpie(config: &Value) -> bool { config["providerId"] == "magpie" }
 
+pub(crate) fn model_owner<'a>(owner: &'a Value, id: &'a str) -> Option<&'a str> {
+    fn provider_id(value: &str) -> bool {
+        !value.is_empty() && value.len() <= 80
+            && value.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.'))
+            && !value.eq_ignore_ascii_case("magpie")
+    }
+    owner.as_str().map(str::trim).filter(|value| provider_id(value))
+        .or_else(|| id.split_once('/').and_then(|(prefix, model)| {
+            (!model.is_empty() && provider_id(prefix)).then_some(prefix)
+        }))
+}
+
 // A transport check only: no model inference, directory download, process
 // launch, GUI visibility check, or copy of the upstream credentials.
 fn gateway_endpoint(config: &Value) -> Result<(String, u16, bool)> {

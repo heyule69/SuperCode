@@ -47,7 +47,7 @@ fn connection_kind(
         return Err(PROVIDER_REQUIRED.into());
     }
     if id == OFFICIAL {
-        return if matches!(agent, "claude" | "codex" | "gemini") {
+        return if crate::session_config::supports_official(agent) {
             Ok(ConnectionKind::Official)
         } else {
             Err(PROVIDER_REQUIRED.into())

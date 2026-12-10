@@ -114,6 +114,7 @@ fn native_paths(id: &str) -> Vec<String> {
         "codex" => [format!("@openai/codex-win32-{arch}"), format!("@openai/codex/node_modules/@openai/codex-win32-{arch}"), "@openai/codex".into()].into_iter().flat_map(|p| [format!("node_modules/{p}/vendor/{triple}/bin/codex.exe"), format!("node_modules/{p}/vendor/{triple}/codex/codex.exe")]).collect(),
         "claude" => vec!["node_modules/@anthropic-ai/claude-code/bin/claude.exe".into(), format!("node_modules/@anthropic-ai/claude-code-win32-{arch}/claude.exe"), format!("node_modules/@anthropic-ai/claude-code/node_modules/@anthropic-ai/claude-code-win32-{arch}/claude.exe")],
         "opencode" => vec!["node_modules/opencode-ai/bin/opencode.exe".into(), format!("node_modules/opencode-windows-{arch}/bin/opencode.exe"), format!("node_modules/opencode-ai/node_modules/opencode-windows-{arch}/bin/opencode.exe")],
+        "opencode-v2" => vec![format!("node_modules/@opencode/cli-windows-{arch}/bin/opencode.exe"), format!("node_modules/@opencode/cli/node_modules/@opencode/cli-windows-{arch}/bin/opencode.exe")],
         _ => vec![],
     }
 }
@@ -248,6 +249,11 @@ pub fn resolve(app: &AppHandle, id: &str) -> Result<Launch, String> {
     if let Some(s) = state.store.setting(&format!("agent_install_{id}"))? {
         let v: Launch = serde_json::from_str(&s).map_err(|_| "Agent 安装记录无效")?;
         if v.valid() {
+            return Ok(v);
+        }
+    }
+    if id == "opencode" {
+        if let Some(v) = local("opencode-v2") {
             return Ok(v);
         }
     }

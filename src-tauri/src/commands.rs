@@ -246,6 +246,11 @@ pub async fn list_models(
         catalog["source"] = source;
         return Ok(catalog);
     }
+    if route.config["official"] == true && crate::native_agents::google_plan::provider(agent).is_some() {
+        let mut catalog = crate::native_agents::google_plan::catalog(&app, agent).await?;
+        catalog["source"] = source;
+        return Ok(catalog);
+    }
     if matches!(agent, "opencode" | "pi" | "gemini") {
         let mut catalog = crate::providers::catalog_models(&route.config);
         catalog["source"] = source;
