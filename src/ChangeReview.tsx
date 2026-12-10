@@ -1,5 +1,6 @@
+import { SearchField } from './SearchField';
 import { memo, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, FileSearch, FolderOpen, GitBranch, ListCollapse, LoaderCircle, Search, WrapText } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileSearch, FolderOpen, GitBranch, ListCollapse, LoaderCircle, WrapText } from 'lucide-react';
 import type { Changes } from './types';
 import { reviewFiles, reviewHunks, type ReviewFile } from './changeReviewModel';
 import { highlightedLines } from './codeHighlight';
@@ -66,7 +67,7 @@ export default function ChangeReview({ changes, loading, expanded, expand, openF
         </section>) : <div className="workspace-empty"><FolderOpen size={27}/><strong>{changes.isGit ? '暂无变更' : '未启用 Git'}</strong><p>{changes.isGit ? '修改文件后会显示在这里。' : '文件仍可在“工作空间文件”中浏览。'}</p></div>}
       </div>
       {tree ? <aside className="change-review-tree" aria-label="变更文件树导航">
-        <label className="workspace-file-search change-tree-search"><Search size={14}/><input aria-label="筛选变更文件" placeholder="筛选文件…" value={filter} onChange={event => setFilter(event.target.value)}/></label>
+        <SearchField className="workspace-file-search change-tree-search" compact aria-label="筛选变更文件" placeholder="筛选文件…" value={filter} onValueChange={setFilter}/>
         <div className="change-tree-scroll">{groups.map(([directory, group]) => <div className="change-tree-group" key={directory}>
           <button className="change-tree-folder" aria-expanded={!closedFolders.has(directory)} onClick={() => toggleFolder(directory)} title={directory}><ChevronRight size={12} className={closedFolders.has(directory) ? '' : 'is-open'}/><FileIcon name={directory} directory expanded={!closedFolders.has(directory)}/><span>{directory === '.' ? '根目录' : directory}</span></button>
           {!closedFolders.has(directory) ? group.map(file => <button key={file.path} className={`change-tree-file ${selected === file.path ? 'is-selected' : ''}`} title={file.path} aria-label={`定位差异 ${file.path}`} disabled={file.path.endsWith('/')} onClick={() => toggle(file.path, true)}><FileIcon name={file.path} directory={file.path.endsWith('/')}/><span>{file.path.split('/').pop()}</span>{file.added || file.removed ? <ChangeCount added={file.added} removed={file.removed}/> : <small className="change-file-status">{file.status === '??' ? '新' : file.status}</small>}</button>) : null}

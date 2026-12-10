@@ -31,11 +31,11 @@
     },
     {
       "id": "gemini",
-      "referenceVersion": "0.63.0",
-      "coveredVersions": ["0.63.0"],
-      "unsupportedBelow": "0.63.0",
-      "fixtureTests": ["native_agents::gemini::tests::endpoint_version_and_authentication_do_not_duplicate_api_path", "native_agents::gemini::tests::managed_modes_enforce_read_only_and_summary_even_in_plan_mode", "native_agents::gemini::tests::session_homes_are_separate_and_untrusted_ids_never_become_paths", "native_agents::tests::gemini_acp_peer_restores_models_streams_and_waits_for_user_approval", "native_agents::tests::gemini_peer_restart_cancel_and_rejection_preserve_other_sessions", "native_agents::tests::gemini_initialization_rejects_unknown_or_older_cli_permissions"],
-      "note": "Official npm 0.63.0 source and controlled ACP peers cover local handling. No real model, provider or desktop execution is asserted. Structured ask_user answers are not supported by this CLI ACP release."
+      "referenceVersion": "1.5.28",
+      "coveredVersions": ["1.5.28"],
+      "unsupportedBelow": "1.5.22",
+      "fixtureTests": ["native_agents::antigravity::tests::antigravity_acp_keeps_planning_and_model_selection_on_the_native_session", "native_agents::antigravity::tests::only_native_quota_rows_confirm_a_saved_google_login"],
+      "note": "Antigravity CLI 1.5.28 ACP initialization is the reference. Controlled fixtures cover session configuration and interpretation of native account quota output."
     }
   ]
 }

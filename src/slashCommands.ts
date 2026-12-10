@@ -33,7 +33,7 @@ export function commandMatches(input: string, agent: string, native: string[] = 
   if (['claude', 'opencode', 'pi', 'gemini'].includes(agent)) for (const name of native) {
     const command = `/${name}`;
     if (agent === 'gemini' && command === '/compact') continue;
-    if (/^\/[\w:-]+$/.test(command) && !commands.some(c => c.name === command)) commands.push({ name: command, detail: `本机 ${({ claude: 'Claude', opencode: 'OpenCode', pi: 'Pi', gemini: 'Gemini CLI' } as Record<string,string>)[agent]} 提供的命令` });
+    if (/^\/[\w:-]+$/.test(command) && !commands.some(c => c.name === command)) commands.push({ name: command, detail: `本机 ${({ claude: 'Claude', opencode: 'OpenCode', pi: 'Pi', gemini: 'Antigravity CLI' } as Record<string,string>)[agent]} 提供的命令` });
   }
   return commands.filter(c => c.name.startsWith(input.toLowerCase()));
 }

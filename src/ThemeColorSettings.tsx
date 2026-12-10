@@ -14,7 +14,7 @@ function ColorSetting({ title, label, value, customized, change, reset }: { titl
     if (color) { setDraft(color); if (color !== value) change(color); }
   };
   return <SettingRow title={title}><div className="theme-color-control">
-    <div className="theme-color-field">
+    <div className="input-shell theme-color-field">
       <input type="color" aria-label={`选择${label}`} value={value} onChange={e => { const color = normalizeColor(e.target.value); if (color) { setDraft(color); setInvalid(false); change(color); } }} />
       <input type="text" aria-label={`${label}值`} aria-invalid={invalid} title="输入 #RGB 或 #RRGGBB 颜色" spellCheck={false} autoComplete="off" maxLength={7} value={draft} onChange={e => { setDraft(e.target.value); setInvalid(false); }} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } if (e.key === 'Escape') { e.stopPropagation(); setDraft(value); setInvalid(false); } }} />
     </div>

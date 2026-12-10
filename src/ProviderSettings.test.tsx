@@ -43,26 +43,46 @@ it('counts only configured suppliers and confirmed official logins, with no CLI 
   expect(node.textContent).not.toContain('本机 CLI 配置');expect(node.textContent).not.toContain('Claude 官方账号');
   await act(async()=>tab('opencode').click());expect(node.textContent).toContain('暂无已配置连接');expect(node.querySelector('.provider-sort-row')).toBeNull();
 });
-it('connects Google AI Ultra through the selected original CLI and updates the new-chat default', async () => {
+it('starts Google sign-in with one button and reads its result automatically', async () => {
   const updated = vi.fn(async () => {});
-  for (const agent of ['opencode', 'pi']) {
-    const command = agent === 'pi' ? 'pi auth login google-ai-ultra' : 'opencode auth login google-ai-plan';
-    mocks.call.mockImplementation(async (method, args) => method === 'list_provider_accounts' && args.agent === agent
-      ? [{ agent, loggedIn: args.force }] : []);
+  for (const agent of ['opencode', 'pi', 'gemini']) {
+    const title = agent === 'gemini' ? 'Antigravity CLI' : 'Google AI Ultra';
+    mocks.call.mockImplementation(async method => {
+      if (method === 'start_google_plan_login') return 'attempt';
+      if (method === 'get_google_plan_login') return { phase: 'connected' };
+      return [];
+    });
     await render({}, updated);
     await act(async () => tab(agent).click());
     await act(async () => button('添加').click());
-    await act(async () => providerCard('Google AI Ultra').click());
-    expect(node.querySelector('code')?.textContent).toBe(command);
-    expect(button('设为新聊天默认').disabled).toBe(true);
-    await act(async () => button('检查本机登录').click());
-    expect(mocks.call).toHaveBeenCalledWith('list_provider_accounts', { agent, force: true });
-    expect(node.textContent).toContain('Google AI Ultra 已连接');
+    await act(async () => providerCard(agent === 'gemini' ? 'Antigravity 官方登录' : title).click());
+    expect(node.querySelector('code')).toBeNull();
+    expect(button('设为新聊天默认')).toBeUndefined();
+    await act(async () => button('使用 Google 登录').click());
+    expect(mocks.call).toHaveBeenCalledWith('start_google_plan_login', { agent });
+    expect(mocks.call).toHaveBeenCalledWith('get_google_plan_login', { agent, attemptId: 'attempt' });
+    expect(node.textContent).toContain(title + ' 已连接');
     await act(async () => button('设为新聊天默认').click());
     expect(mocks.call).toHaveBeenCalledWith('use_official_account', { agent, accountId: null });
     expect(updated).toHaveBeenLastCalledWith(agent);
     await act(async () => button('所有连接').click());
   }
+});
+
+it('shows the browser handoff and cancels the pending attempt when leaving the Google login screen', async () => {
+  mocks.call.mockImplementation(async method => {
+    if (method === 'start_google_plan_login') return 'pending-attempt';
+    if (method === 'get_google_plan_login') return { phase: 'browser' };
+    return [];
+  });
+  await render();
+  await act(async () => tab('opencode').click());
+  await act(async () => button('添加').click());
+  await act(async () => providerCard('Google AI Ultra').click());
+  await act(async () => button('使用 Google 登录').click());
+  expect(node.querySelector('[role="status"]')?.textContent).toContain('在浏览器完成 Google 登录');
+  await act(async () => button('所有连接').click());
+  expect(mocks.call).toHaveBeenCalledWith('cancel_google_plan_login', { agent: 'opencode', attemptId: 'pending-attempt' });
 });
 it('passes the active Agent to CC Switch import and switches its scope with the provider tab',async()=>{
   const original=mocks.call.getMockImplementation()!;
@@ -121,23 +141,22 @@ it('keeps the selected Agent while adding and exposes only its official login',a
   await act(async()=>providerCard('自定义 / 兼容 API').click());expect(node.querySelector('.provider-engine-note')?.textContent).toContain('Codex');expect(node.querySelector('#provider-protocol')?.textContent).toBe('OpenAI Responses');
 });
 
-it('adds Google login to Gemini, waits for confirmation, and can cancel the pending authorization',async()=>{
-  const original = mocks.call.getMockImplementation()!;
-  mocks.call.mockImplementation(async(command:string,args:unknown)=>command==='start_official_account_login'?{accountId:'google-login',message:'请在浏览器完成登录'}:command==='finish_official_account_login'?{loggedIn:false}:original(command,args));
-  await render(); await act(async()=>tab('gemini').click()); await act(async()=>button('添加').click());
-  expect(providerCard('Google 官方登录')).toBeDefined(); expect(providerCard('ChatGPT 官方登录')).toBeUndefined();
-  await act(async()=>providerCard('Google 官方登录').click());
-  expect(mocks.call).toHaveBeenCalledWith('list_official_accounts',{agent:'gemini',force:false});
-  expect(node.querySelector('#provider-key')).toBeNull();
-  await act(async()=>button('添加账号').click());
-  await act(async()=>{const input=node.querySelector<HTMLInputElement>('#official-account-name')!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'Google 工作账号');input.dispatchEvent(new Event('input',{bubbles:true}));});
-  await act(async()=>node.querySelector('.official-account-add')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
-  expect(mocks.call).toHaveBeenCalledWith('start_official_account_login',{agent:'gemini',name:'Google 工作账号'});
-  await act(async()=>button('检查登录').click());
-  expect(node.textContent).toContain('尚未完成登录'); expect(node.textContent).toContain('等待浏览器登录');
-  await act(async()=>button('取消').click());
-  expect(mocks.call).toHaveBeenCalledWith('cancel_official_account_login',{accountId:'google-login'});
-  expect(sessionStorage.getItem('supercode.officialAccountLogin')).toBeNull();
+it('can cancel Antigravity browser login without creating a legacy Gemini account', async () => {
+  mocks.call.mockImplementation(async method => {
+    if (method === 'start_google_plan_login') return 'antigravity-login';
+    if (method === 'get_google_plan_login') return { phase: 'browser' };
+    return [];
+  });
+  await render();
+  await act(async () => tab('gemini').click());
+  await act(async () => button('添加').click());
+  await act(async () => providerCard('Antigravity 官方登录').click());
+  await act(async () => button('使用 Google 登录').click());
+  expect(node.textContent).toContain('在浏览器完成 Google 登录');
+  expect(node.querySelector('#official-account-name')).toBeNull();
+  await act(async () => button('取消登录').click());
+  expect(mocks.call).toHaveBeenCalledWith('cancel_google_plan_login', { agent: 'gemini', attemptId: 'antigravity-login' });
+  expect(mocks.call).not.toHaveBeenCalledWith('start_official_account_login', expect.anything());
 });
 it('uses fixed Anthropic Messages for Claude third-party connections',async()=>{
   await render();await act(async()=>button('添加').click());expect(providerCard('OpenAI API')).toBeUndefined();expect(providerCard('Groq')).toBeUndefined();await act(async()=>providerCard('Kimi / Moonshot').click());
@@ -338,10 +357,10 @@ it('keeps native official accounts out of deletion and opens account management 
   expect(mocks.call.mock.calls.some(([command]) => ['delete_provider_profiles', 'remove_official_account', 'logout_agent_account'].includes(command))).toBe(false);
 });
 
-it('offers Gemini CLI with its native API protocol and Google official login', async () => {
+it('offers Antigravity CLI with its native API protocol and Google official login', async () => {
   await render(); expect(tab('gemini')).toBeDefined(); await act(async () => tab('gemini').click()); await act(async () => button('添加').click());
   expect(node.querySelector('.provider-api-heading')!.textContent).toContain('Gemini API');
-  expect(node.querySelector('.official-login-card')?.textContent).toContain('Google 官方登录');
+  expect(node.querySelector('.official-login-card')?.textContent).toContain('Antigravity 官方登录');
 });
 
 it.each(['opencode', 'pi'])('protects %s protocol changes only while that saved connection is in use', async agent => {

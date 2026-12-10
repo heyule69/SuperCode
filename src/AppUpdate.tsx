@@ -55,7 +55,7 @@ export function AppUpdateNotice({ open, busy = false, blocked = false, dialogCha
   useEffect(() => {
     if (!visible) return;
     const previous = document.activeElement as HTMLElement | null;
-    panel.current?.querySelector<HTMLButtonElement>('[data-update-dismiss]')?.focus();
+    panel.current?.querySelector<HTMLButtonElement>('[data-update-dismiss]')?.focus({ preventScroll: true });
     return () => { requestAnimationFrame(() => {
       if (previous?.isConnected && !panel.current && !document.querySelector('[aria-modal="true"]')) previous.focus({ preventScroll: true });
     }); };
@@ -72,12 +72,12 @@ export function AppUpdateNotice({ open, busy = false, blocked = false, dialogCha
     if (event.key !== 'Tab') return;
     const items = [...panel.current!.querySelectorAll<HTMLElement>('button:not(:disabled),a[href]')];
     const first = items[0], last = items[items.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus({ preventScroll: true }); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus({ preventScroll: true }); }
   }
   const working = pending || !!status && ['checking', 'downloading', 'installing'].includes(status.phase);
   return <>
-    {available && noticeDismissed !== status!.latestVersion ? <aside className="app-update-notice" aria-label="软件更新"><span>SuperCode {status!.latestVersion} 可更新</span><button onClick={() => { setDismissed(status!.latestVersion!); setDialogVersion(''); open(); }}>查看更新</button><button className="icon-button" aria-label="暂不更新" onClick={() => { setDismissed(status!.latestVersion!); setNoticeDismissed(status!.latestVersion!); setDialogVersion(''); }}><X size={13}/></button></aside> : null}
+    {available && noticeDismissed !== status!.latestVersion ? <aside className="app-update-notice" role="status" aria-live="polite" aria-label="软件更新"><span>SuperCode {status!.latestVersion} 可更新</span><button onClick={() => { setDismissed(status!.latestVersion!); setDialogVersion(''); open(); }}>查看更新</button><button className="icon-button" aria-label="暂不更新" onClick={() => { setDismissed(status!.latestVersion!); setNoticeDismissed(status!.latestVersion!); setDialogVersion(''); }}><X size={13}/></button></aside> : null}
     {visible ? createPortal(<div className="modal-backdrop app-update-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) dismiss(); }}>
       <section ref={panel} className="modal app-update-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} onKeyDown={keys}>
         <div className="modal-header"><h2 id={titleId}>发现 SuperCode 新版本</h2><button type="button" className="icon-button" aria-label="关闭更新提示" data-update-dismiss onClick={dismiss}><X size={18}/></button></div>

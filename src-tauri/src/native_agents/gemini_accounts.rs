@@ -82,6 +82,7 @@ fn credential_identity(value: &Value, now: i64) -> Option<&str> {
         })
 }
 
+#[cfg(test)]
 pub(crate) fn status(base: &Path, account_id: Option<&str>) -> Result<Value, String> {
     let home = home(base, &json!({"accountId":account_id}))?;
     let logged_in = login_fingerprint(&home)?.is_some();
@@ -231,66 +232,6 @@ pub(crate) fn save_catalog(app: &AppHandle, config: &Value, catalog: &Value) -> 
         &format!("gemini_official_models:{fingerprint}"),
         &catalog.to_string(),
     )
-}
-
-pub(crate) async fn catalog(
-    app: &AppHandle,
-    config: &Value,
-    refresh: bool,
-) -> Result<Value, String> {
-    let state = app.state::<AppState>();
-    let home = home(&state.data_dir, config)?;
-    let fingerprint = login_fingerprint(&home)?.ok_or("请先完成 Google 官方登录")?;
-    if !refresh {
-        if let Some(saved) = state
-            .store
-            .setting(&format!("gemini_official_models:{fingerprint}"))?
-        {
-            return serde_json::from_str(&saved)
-                .map_err(|_| "Gemini 官方模型缓存无效，请刷新模型".into());
-        }
-    }
-    let cwd = state.data_dir.join("agents/gemini-catalog");
-    tokio::fs::create_dir_all(&cwd)
-        .await
-        .map_err(|_| "无法创建 Gemini 模型检查目录")?;
-    let launch = crate::agents::resolve(app, "gemini")?;
-    let (client, mut events, _) = super::start_configured(
-        app,
-        "gemini",
-        &cwd,
-        None,
-        "summary",
-        config.clone(),
-        &launch,
-        false,
-    )
-    .await?;
-    let result = async {
-        let initialized =
-            super::probe_request(&client, &mut events, "initialize", super::init()).await?;
-        super::validate_acp("gemini", &initialized)?;
-        super::probe_request(
-            &client,
-            &mut events,
-            "authenticate",
-            json!({"methodId":"oauth-personal"}),
-        )
-        .await?;
-        let session = super::probe_request(
-            &client,
-            &mut events,
-            "session/new",
-            json!({"cwd":cwd,"mcpServers":[]}),
-        )
-        .await?;
-        parse_catalog(&session)
-    }
-    .await;
-    client.close().await;
-    let catalog = result?;
-    save_catalog(app, config, &catalog)?;
-    Ok(catalog)
 }
 
 #[cfg(test)]

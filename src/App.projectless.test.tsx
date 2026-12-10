@@ -1587,7 +1587,7 @@ it.each(['close','switch'] as const)('does not reopen or select a delayed file a
   else await act(async()=>Array.from(container.querySelectorAll<HTMLButtonElement>('.right-pane [role="tab"]')).find(tab=>tab.textContent==='工作空间')!.click());
   await act(async()=>finish('export const loaded = true;'));await act(async()=>{await vi.dynamicImportSettled();});
   if(action==='close') {expect(container.querySelector('.document-panel')).toBeNull();expect(container.querySelector<HTMLElement>('.right-pane')?.hidden).toBe(true);}
-  else {expect(container.querySelector<HTMLElement>('.document-panel')?.hidden).toBe(true);expect(container.querySelector<HTMLElement>('[aria-label="工作空间"]')?.hidden).toBe(false);}
+  else {expect(container.querySelector('.document-panel')).toBeNull();expect(container.querySelector<HTMLElement>('[aria-label="工作空间"]')?.hidden).toBe(false);}
   expect(container.querySelector<HTMLTextAreaElement>('.composer textarea')?.value).toBe('保留草稿');
   expect(container.querySelector('.composer .send-button')?.getAttribute('aria-label')).toBe('加入队列');
   expect(call).not.toHaveBeenCalledWith('interrupt_turn',expect.anything());
@@ -1787,13 +1787,13 @@ it('keeps local help usable without a supplier and permits retrying the draft af
 });
 
 it('selects the connected Gemini Agent and opens its model supplier tab without borrowing another account', async () => {
-  data.agents = [{ id: 'claude', name: 'Claude Code', installed: true, path: 'claude.exe', connected: true }, { id: 'gemini', name: 'Gemini CLI', installed: true, path: 'gemini.exe', connected: true }];
+  data.agents = [{ id: 'claude', name: 'Claude Code', installed: true, path: 'claude.exe', connected: true }, { id: 'gemini', name: 'Antigravity CLI', installed: true, path: 'agy.exe', connected: true }];
   data.profiles.push({ id: 'api:gemini', agent: 'gemini', name: 'Gemini API', model: 'gemini-test', hasCredential: true, current: true });
   await render(); await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Agent"]')!.click());
-  const option = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="选择 Agent"] [role="menuitemradio"]')].find(button => button.textContent?.includes('Gemini CLI'))!;
+  const option = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="选择 Agent"] [role="menuitemradio"]')].find(button => button.textContent?.includes('Antigravity CLI'))!;
   expect(option.textContent).toContain('Gemini API');
   await act(async () => option.click());
-  expect(container.querySelector('[aria-label="Agent"]')!.textContent).toContain('Gemini CLI');
+  expect(container.querySelector('[aria-label="Agent"]')!.textContent).toContain('Antigravity CLI');
   await type('使用 Gemini 执行'); await send();
   expect(call).toHaveBeenCalledWith('create_session', expect.objectContaining({ agent: 'gemini', connectionId: 'api:gemini' }));
   expect(call).toHaveBeenCalledWith('send_chat_message', expect.objectContaining({ text: '使用 Gemini 执行', model: 'gemini-test', permissionMode: 'ask' }));
@@ -1801,20 +1801,20 @@ it('selects the connected Gemini Agent and opens its model supplier tab without 
 
 it('sends reported Gemini native commands and shows its correct local status', async () => {
   localStorage.setItem('supercode.session', 'gemini-chat');
-  data.agents = [{ id: 'gemini', name: 'Gemini CLI', installed: true, path: 'gemini.exe', connected: true }];
+  data.agents = [{ id: 'gemini', name: 'Antigravity CLI', installed: true, path: 'agy.exe', connected: true }];
   data.profiles = [{ id: 'api:gemini', agent: 'gemini', name: 'Gemini API', model: 'gemini-test', hasCredential: true, current: true }];
   data.sessions = [{ id: 'gemini-chat', projectId: 'existing', title: 'Gemini 对话', agent: 'gemini', connectionId: 'api:gemini', model: 'gemini-test', nativeId: 'gemini-native', status: 'idle', turnId: null, updatedAt: 1 }];
   await render(); await act(async () => notify({ method: 'agent/commands', params: { appSessionId: 'gemini-chat', threadId: 'gemini-native', commands: ['review', 'compact'] } }));
   await type('/review 当前文件'); await send();
   expect(call).toHaveBeenCalledWith('send_message', expect.objectContaining({ sessionId: 'gemini-chat', text: '/review 当前文件' }));
-  await type('/status'); await send(); expect(container.textContent).toContain('Gemini CLI ·');
+  await type('/status'); await send(); expect(container.textContent).toContain('Antigravity CLI ·');
   expect(call).not.toHaveBeenCalledWith('execute_agent_command', expect.anything());
 });
 
 it('reports unsupported Gemini manual compaction without calling the runtime or clearing the draft', async () => {
   localStorage.setItem('supercode.agent', 'gemini');
   await render(); await type('/compact'); await send();
-  expect(container.querySelector('[role="alert"]')!.textContent).toContain('Gemini CLI 当前不支持手动压缩');
+  expect(container.querySelector('[role="alert"]')!.textContent).toContain('Antigravity CLI 当前不支持手动压缩');
   expect(container.querySelector<HTMLTextAreaElement>('.composer textarea')!.value).toBe('/compact');
   expect(call).not.toHaveBeenCalledWith('compact_session_context', expect.anything());
   expect(call).not.toHaveBeenCalledWith('create_session', expect.anything());

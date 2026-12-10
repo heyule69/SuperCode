@@ -14,7 +14,7 @@ import type { AgentProfile, ModelCatalog, ModelSource, PermissionMode } from './
 import { compatiblePermission, loadExecutionPermissionChoices, planExecutionPermission } from './permissions';
 
 const emptyProfiles: AgentProfile[] = [];
-const agentNames: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', pi: 'Pi', gemini: 'Gemini CLI' };
+const agentNames: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', pi: 'Pi', gemini: 'Antigravity CLI' };
 import { createChatSession } from './chatSession';
 import { isProviderRequired, requireChatConnection } from './chatConnection';
 import { ChatErrorBanner } from './ChatErrorBanner';

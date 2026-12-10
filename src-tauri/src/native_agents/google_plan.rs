@@ -4,6 +4,8 @@ use crate::{agents::{self, Launch}, AppState};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
+pub(crate) mod login;
+
 pub(crate) fn provider(agent: &str) -> Option<&'static str> {
     match agent {
         "opencode" => Some("google-ai-plan"),

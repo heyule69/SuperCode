@@ -242,7 +242,7 @@ pub async fn list_models(
         return Ok(catalog);
     }
     if agent == "gemini" && route.config["official"] == true {
-        let mut catalog = crate::native_agents::gemini_accounts::catalog(&app, &route.config, force_refresh.unwrap_or(false)).await?;
+        let mut catalog = crate::native_agents::antigravity::catalog(&app).await?;
         catalog["source"] = source;
         return Ok(catalog);
     }

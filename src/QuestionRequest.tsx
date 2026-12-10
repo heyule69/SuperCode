@@ -106,7 +106,7 @@ export default function QuestionRequest({ request, respond }: Props) {
     </div> : <p role="alert" className="question-request-error">Agent 没有提供可回答的问题，可以跳过后继续。</p>}
     {error ? <p className="question-request-error" role="alert">{error}</p> : null}
     <footer className={`question-request-footer${custom && question ? ' has-custom-answer' : ''}`}>
-      {custom && question ? <label className="question-request-custom"><Pencil size={15} aria-hidden="true" />
+      {custom && question ? <label className="input-shell input-shell-multiline question-request-custom"><Pencil size={15} aria-hidden="true" />
         <textarea ref={input} rows={1} aria-label={`自定义回答：${question.question}`} disabled={disabled} placeholder="或自行撰写回复" value={answers[question.id] ?? ''} onChange={e => {
           setAnswers(old => ({ ...old, [question.id]: e.target.value }));
           if (!question.multiSelect) setChoices(old => ({ ...old, [question.id]: [] }));
@@ -114,7 +114,7 @@ export default function QuestionRequest({ request, respond }: Props) {
       <div className="question-request-actions">
         {page > 0 ? <button type="button" className="question-request-back" aria-label="上一题" disabled={disabled} onClick={() => setPage(page - 1)}><ChevronLeft size={16} /></button> : null}
         <button type="button" className="question-request-skip" disabled={disabled} onClick={() => void submit(true)}>跳过</button>
-        <button type="button" className="question-request-send" hidden={!busy && !submitted && (!question || (last ? !complete : !answered(question)))} disabled={disabled || !question || (last ? !complete : !answered(question))} onClick={() => next()}>{busy ? '发送中…' : submitted ? '已回答' : last ? '发送' : '下一题'}</button>
+        <button type="button" className="question-request-send" disabled={disabled || !question || (last ? !complete : !answered(question))} onClick={() => next()}>{busy ? '发送中…' : submitted ? '已回答' : last ? '发送' : '下一题'}</button>
       </div>
     </footer>
   </section>;

@@ -20,7 +20,7 @@ describe('local provider identities', () => {
     }
     expect(Object.values(brands).every(src => src.startsWith('/brands/'))).toBe(true);
   });
-  it('uses the bundled Google identity for Gemini CLI without external requests', () => {
+  it('uses the bundled Google identity for Antigravity CLI without external requests', () => {
     const html = renderToStaticMarkup(<AgentIcon agent="gemini"/>);
     expect(html).toContain('/brands/google.png'); expect(html).not.toContain('src="https:');
   });

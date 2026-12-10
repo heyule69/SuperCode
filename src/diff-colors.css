@@ -1,4 +1,14 @@
+@layer legacy, design;
+@layer legacy {
 /* One palette for live turn summaries, review cards and opened patches. */
+.change-review,.turn-change-dock { --review-green:#168344; --review-red:#c32e25; --review-added-bg:#e8f2eb; --review-removed-bg:#f8e8e5; --review-added-gutter:#e0ede4; --review-removed-gutter:#f3ddd8; }
+:root:is([data-theme=dark],[data-theme=graphite]) .change-review,:root:is([data-theme=dark],[data-theme=graphite]) .turn-change-dock { --review-green:#3ecf7a; --review-red:#ff453a; --review-added-bg:#203427; --review-removed-bg:#40231e; --review-added-gutter:#172b1e; --review-removed-gutter:#311a16; }
+@media (prefers-color-scheme:dark){
+:root:not([data-theme]) .change-review,:root:not([data-theme]) .turn-change-dock { --review-green:#3ecf7a; --review-red:#ff453a; --review-added-bg:#203427; --review-removed-bg:#40231e; --review-added-gutter:#172b1e; --review-removed-gutter:#311a16; }
+}
+@supports (color: light-dark(white, black)){
 .change-review,.turn-change-dock { --review-green:light-dark(#168344,#3ecf7a); --review-red:light-dark(#c32e25,#ff453a); --review-added-bg:light-dark(#e8f2eb,#203427); --review-removed-bg:light-dark(#f8e8e5,#40231e); --review-added-gutter:light-dark(#e0ede4,#172b1e); --review-removed-gutter:light-dark(#f3ddd8,#311a16); }
+}
 .change-added { color:var(--review-green); }
 .change-removed { color:var(--review-red); }
+}

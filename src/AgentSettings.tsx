@@ -1,3 +1,4 @@
+import { SettingsFeedback } from './SettingsFeedback';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Download, FolderOpen, RefreshCw, X } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
@@ -65,7 +66,7 @@ export default function AgentSettings({agents,busy,loadMcp,setLoadMcp,saveMcp}:{
   return <div className="client-settings-page agent-settings-page">
     <div className="settings-page-heading"><h2>Agent</h2><div className="agent-heading-actions"><button className="quiet-button" disabled={!desktop||checking} onClick={()=>void checkVersions(true)}><RefreshCw size={14} className={checking?'agent-checking':''}/>{checking?'检查中…':'检查更新'}</button><button className="quiet-button" disabled={!desktop||locked} onClick={()=>void action('list_agents')}>重新检测</button></div></div>
     <p className="agent-settings-intro">自动使用本机已安装的 Agent 和已有配置。可一键安装或更新，完成后自动测试连接。</p>
-    {error?<p className="cc-error" role="alert">{error}</p>:null}
+    <SettingsFeedback error={error} clear={() => setError('')}/>
     <div className="agent-install-list" aria-busy={loading}>{items.map(s=>{
       const release=releases[s.id],state=releaseState(s.version,release?.latestVersion),available=!!release?.latestVersion&&!release.error,restore=recovery[s.id];
       const healthy=s.installed&&s.phase!=='failed';

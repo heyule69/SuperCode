@@ -16,7 +16,7 @@ export const catalogs: LinkageCatalog[] = [
   { agent: { id: 'pi', name: 'Pi', installed: true, connected: true, path: null }, connections: [
     { id: 'pi-api', name: '项目 API 连接', models: [{ id: 'minimax', name: 'MiniMax · 编程模型' }, { id: 'claude', name: 'Claude Sonnet' }] },
   ] },
-  { agent: { id: 'gemini', name: 'Gemini CLI', installed: true, connected: true, path: null }, connections: [
+  { agent: { id: 'gemini', name: 'Antigravity CLI', installed: true, connected: true, path: null }, connections: [
     { id: 'gemini-official', name: 'Google 官方账号', models: [{ id: 'pro', name: 'Gemini Pro' }, { id: 'flash', name: 'Gemini Flash' }] },
     { id: 'gemini-api', name: 'Gemini API', models: [{ id: 'gemini-api', name: 'Gemini · API 模型' }] },
   ] },

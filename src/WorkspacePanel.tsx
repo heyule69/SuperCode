@@ -1,5 +1,6 @@
+import { SearchField } from './SearchField';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Folder, FolderOpen, GitBranch, LayoutGrid, Lightbulb, ListFilter, LoaderCircle, Maximize2, Minimize2, PanelRightClose, RefreshCw, Search, SquarePlus, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Folder, FolderOpen, GitBranch, LayoutGrid, Lightbulb, LoaderCircle, Maximize2, Minimize2, PanelRightClose, RefreshCw, SquarePlus, X } from 'lucide-react';
 import { call, desktop } from './api';
 import type { Changes, WorkspaceDirectory, WorkspaceEntry } from './types';
 import { CopyButton } from './CopyButton';
@@ -96,7 +97,7 @@ export default function WorkspacePanel(props: Props) {
 function WorkspaceFiles({ active, projectId, sessionId, revision, changes, openFile, compact = false }: { active: boolean; projectId: string; sessionId: string; revision: number; changes: Changes; openFile: (path: string) => void; compact?: boolean }) {
   const [filter, setFilter] = useState('');
   return <>
-    {!compact ? <label className="workspace-file-search"><Search size={15}/><input aria-label="筛选工作空间文件" placeholder="筛选文件" value={filter} onChange={event => setFilter(event.target.value)}/>{filter ? <button aria-label="清除文件筛选" onClick={() => setFilter('')}><X size={13}/></button> : <ListFilter size={14}/>}</label> : null}
+    {!compact ? <SearchField className="workspace-file-search" compact aria-label="筛选工作空间文件" placeholder="筛选文件" value={filter} onValueChange={setFilter} clearLabel="清除文件筛选"/> : null}
     <Directory revision={revision} path="." active={active} projectId={projectId} sessionId={sessionId} depth={0} filter={filter} changes={changes} openFile={openFile} compact={compact}/>
     {!compact && filter ? <p className="workspace-filter-note">筛选当前已展开的文件夹。</p> : null}
   </>;

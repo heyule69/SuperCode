@@ -1,11 +1,13 @@
+import { SearchField } from './SearchField';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
-import { Bell, ChartNoAxesColumn, Cpu, Gauge, Globe, Info, Palette, Puzzle, Search, Settings2, Sparkles, SquareTerminal, UserRound, Zap } from 'lucide-react';
+import { Bell, ChartNoAxesColumn, Cpu, Gauge, Globe, Info, Palette, Puzzle, Settings2, Sparkles, SquareTerminal, UserRound, Zap } from 'lucide-react';
 import type { ClientTab } from './ClientSettings';
 import type { Preferences } from './preferences';
 import type { Agent } from './types';
 import { compatiblePermission } from './permissions';
 import { PermissionMenu } from './ComposerMenus';
 import { AgentMenu } from './AgentMenu';
+import { SettingsFeedbackHost } from './SettingsFeedback';
 const DataSettings = lazy(() => import('./DataSettings'));
 
 export type SettingsTab = 'general' | 'providers' | 'agents' | 'resources' | 'usage' | 'quota' | 'about' | ClientTab;
@@ -35,15 +37,17 @@ const groups = [
 
 export function SettingsPage({ tab, select, blocked, children }: { tab: SettingsTab; select: (tab: SettingsTab) => void; blocked: boolean; children: ReactNode }) {
   const [search, setSearch] = useState('');
+  const [feedbackHost, setFeedbackHost] = useState<HTMLDivElement | null>(null);
   const query = search.trim().toLowerCase();
   const shown = groups.map(group => ({ ...group, items: group.items.filter(item => `${item.label} ${item.terms}`.toLowerCase().includes(query)) })).filter(group => group.items.length);
   return <main className="settings-modal settings-page" inert={blocked} aria-label="设置">
     <aside className="settings-navigation">
       <header className="settings-page-header"><h1>设置</h1></header>
-      <label className="settings-search"><Search size={16} /><input aria-label="搜索设置" placeholder="搜索" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      <SearchField className="settings-search" compact aria-label="搜索设置" placeholder="搜索设置" value={search} onValueChange={setSearch}/>
       <nav className="settings-nav" aria-label="设置分类">{shown.map(group => <section className="settings-nav-group" key={group.label} aria-label={group.label}><h2>{group.label}</h2>{group.items.map(item => <button key={item.id} className={tab === item.id ? 'selected' : ''} aria-current={tab === item.id ? 'page' : undefined} onClick={() => select(item.id)}><item.icon size={17} />{item.label}</button>)}</section>)}{!shown.length ? <p className="settings-no-results" role="status">没有匹配的设置</p> : null}</nav>
     </aside>
-    <div className={`settings-body settings-${tab}`} key={tab}><div className="settings-content">{children}</div></div>
+    <SettingsFeedbackHost.Provider value={feedbackHost}><div className={`settings-body settings-${tab}`} key={tab}><div className="settings-content">{children}</div></div></SettingsFeedbackHost.Provider>
+    <div className="settings-feedback-host" ref={setFeedbackHost}/>
   </main>;
 }
 

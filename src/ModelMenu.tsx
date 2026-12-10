@@ -1,5 +1,6 @@
+import { SearchField } from './SearchField';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, LoaderCircle, Plus, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Check, ChevronDown, LoaderCircle, Plus, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import { call, desktop } from './api';
 import { magpieGatewayText, useMagpieGateway } from './useMagpieGateway';
 import { useMagpieCatalogs } from './useMagpieCatalogs';
@@ -69,7 +70,7 @@ interface Props {
   hasConversation: boolean; connectionId?: string; order?: ConnectionOrder; codexRevision?: string;
 }
 
-export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profiles, activeProfile, source, busy, loading, agent, choose, reload, manage, effort, setEffort, serviceTier, setServiceTier, hasConversation, connectionId, order, codexRevision }: Props) {
+export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profiles, activeProfile, source, busy, loading, agent, choose, reload, manage, effort, setEffort, serviceTier, setServiceTier, connectionId, order, codexRevision }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [selectionFilter, setSelectionFilter] = useState<{ connectionId: string; upstreamProvider?: string } | null>(null);
@@ -173,6 +174,7 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
   useLayoutEffect(() => {
     if (!open) return;
     const host = anchor.current?.closest<HTMLElement>('.workspace,.side-chat');
+    let viewportKey = '';
     function position() {
       const parent = anchor.current?.getBoundingClientRect();
       const boundary = host?.getBoundingClientRect();
@@ -183,15 +185,22 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
       const scroll = list.current?.getBoundingClientRect();
       if (parent && popup && scroll) {
         setLeft(Math.max(leftEdge, Math.min(parent.left, rightEdge - popup.width)) - parent.left);
-        const controls = popup.height - scroll.height;
-        setListHeight(Math.max(65, Math.min(264, parent.top - 22 - controls)));
+        // Preserve the list budget while footer notes/settings change. The
+        // bounded outer popup can scroll if a warning needs additional space.
+        const key = `${parent.top}:${rightEdge - leftEdge}:${window.innerHeight}`;
+        if (viewportKey !== key) {
+          viewportKey = key;
+          const controls = popup.height - scroll.height;
+          setListHeight(Math.max(65, Math.min(264, parent.top - 22 - controls)));
+        }
+        popover.current!.style.maxHeight = `${Math.max(80, parent.top - 22)}px`;
       }
     }
     position(); window.addEventListener('resize', position);
     const observer = new ResizeObserver(position); if (popover.current) observer.observe(popover.current);
     if (host) observer.observe(host);
     return () => { window.removeEventListener('resize', position); observer.disconnect(); };
-  }, [open, models, profiles, search, filter, currentPage.page, contextVariants.length, efforts.length, hasConversation]);
+  }, [open]);
   function focusModel(key: string) {
     const button = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button.model-option') ?? []).find(button => button.dataset.modelKey === key);
     if (!button || !list.current) return;
@@ -240,10 +249,9 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
     </button>
     {open ? <div ref={popover} className="composer-popover model-popover" style={{ left }} role="dialog" aria-label="模型选择" onKeyDown={move}>
       <div className="model-menu-heading"><h2>选择模型</h2><span title={selectedName}>{selectedName}</span><button type="button" className="icon-button" aria-label="关闭模型选择" onClick={() => close(true)}><X size={15}/></button></div>
-      <div className="model-picker-search search-field">
-        <Search size={15}/><input ref={searchInput} aria-label="搜索模型菜单" placeholder="搜索模型或供应商" value={search} onChange={e => { setSearch(e.target.value); setPage(0); pendingFocus.current = null; }} />
+      <SearchField className="model-picker-search search-field" compact ref={searchInput} aria-label="搜索模型菜单" placeholder="搜索模型或供应商" value={search} onValueChange={value => { setSearch(value); setPage(0); pendingFocus.current = null; }}>
         <button type="button" className="icon-button" aria-label="刷新模型" title="刷新模型" disabled={loading || loadingMagpie || official.loading || busy || !desktop} onClick={() => { reload(true); refreshMagpie(); official.refresh(); speeds.refresh(); setAccountRevision(value => value + 1); }}>{loading || loadingMagpie || official.loading ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}</button>
-      </div>
+      </SearchField>
       {available.length > 1 || magpieFilters.length > 0 ? <div className="model-provider-filters" role="group" aria-label="按供应商筛选">
         <button type="button" aria-pressed={filter === null} onClick={() => { setSelectionFilter(null); setPage(0); }}>全部</button>
         {available.map(g => <button type="button" key={g.id} aria-pressed={filter === g.id && upstreamFilter === null} title={sourceLabel(g.source)} onClick={() => { setSelectionFilter({ connectionId: g.id }); setPage(0); }}><ProviderIcon provider={g.source.providerId} name={connectionLabel(g.source)} mark={g.source.mark}/><span>{connectionLabel(g.source)}</span></button>)}

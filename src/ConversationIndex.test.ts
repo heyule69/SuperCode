@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { indexedTurns, visibleTurnIndex } from './ConversationIndex';
+import { conversationMarkers, indexedTurns, visibleTurnIndex } from './ConversationIndex';
 import { conversationTurns } from './events';
 import type { Message } from './types';
 
 const message = (id: string, role: string, text: string, kind = 'agentMessage'): Message => ({ id, role, text, kind, data: null, seq: 0, sessionId: 's' });
 describe('conversation outline', () => {
+  it('bounds dense navigation while retaining endpoints and the reading position', () => {
+    const markers = conversationMarkers(2000, 12, 876);
+    expect(markers).toHaveLength(12);
+    expect(markers[0]).toBe(0);
+    expect(markers.at(-1)).toBe(1999);
+    expect(markers).toContain(876);
+    expect(new Set(markers).size).toBe(12);
+    expect(conversationMarkers(2, 12)).toEqual([0, 1]);
+    expect(conversationMarkers(0, 12)).toEqual([]);
+  });
   it('indexes user rounds, excluding tool blocks and supplier boundaries', () => {
     const history = [message('u1', 'user', '第一轮', 'userMessage'), message('a1', 'assistant', '开始处理'), message('t', 'tool', '输出', 'commandExecution'), message('a2', 'assistant', '完成'), message('switch', 'system', '已切换', 'modelSwitch'), message('u2', 'user', '第二轮', 'userMessage')];
     const items = indexedTurns(conversationTurns(history));

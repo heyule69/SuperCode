@@ -15,6 +15,7 @@ export function browserAddress(value:string) {
 export default function BrowserPanel({ sessionId, visible, close, resizeHandle, expanded, expand, embedded=false }:{sessionId:string; visible:boolean; close:()=>void; resizeHandle?:ReactNode; expanded:boolean; expand:()=>void; embedded?:boolean}) {
   const area=useRef<HTMLDivElement>(null);
   const [state,setState]=useState<BrowserState>({sessionId,url:'about:blank',title:'新标签页',status:'idle',action:''});
+  const [invalidAddress,setInvalidAddress]=useState(false);
   const [address,setAddress]=useState('');const [error,setError]=useState('');const [ready,setReady]=useState(false);const [loading,setLoading]=useState(false);
   const [navigating,setNavigating]=useState(false);const addressFocused=useRef(false);const visibility=useRef(visible);visibility.current=visible;
   const requestLayout=useRef<()=>void>(()=>{});
@@ -53,16 +54,19 @@ export default function BrowserPanel({ sessionId, visible, close, resizeHandle, 
     const stop=(event:KeyboardEvent)=>{if(visibility.current && event.key==='Escape' && (state.status==='working'||state.status==='error')){event.preventDefault();void call('browser_takeover',{sessionId}).catch(e=>setError(String(e)));}};
     window.addEventListener('keydown',stop,true);return ()=>window.removeEventListener('keydown',stop,true);
   },[sessionId,state.status]);
-  async function manual(action:string,url?:string){setError('');setNavigating(true);try{await call('browser_manual',{sessionId,action,address:url??null});}catch(e){setError(String(e));}finally{setNavigating(false);}}
+  async function manual(action:string,url?:string){setInvalidAddress(false);setError('');setNavigating(true);try{await call('browser_manual',{sessionId,action,address:url??null});}catch(e){setError(String(e));}finally{setNavigating(false);}}
   async function dismiss(){const mountId=mounted.current;try{await call('browser_close',{sessionId,mountId});if(live.current && mounted.current===mountId)close();}catch(e){if(live.current && mounted.current===mountId)setError(String(e));}}
   return <aside className={`browser-panel${expanded?' browser-expanded':''}`} hidden={!visible} aria-label="内置浏览器">
     {resizeHandle}
     {!embedded ? <div className="browser-panel-heading"><div className="browser-page-title"><Globe size={14}/><span title={state.title}>{state.title==='新标签页'?'浏览器':state.title||'浏览器'}</span></div><button className="icon-button" onClick={expand} title={expanded?'返回分屏':'全屏查看网页'} aria-label={expanded?'返回分屏':'全屏查看网页'}>{expanded?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button><button className="icon-button" onClick={()=>void dismiss()} aria-label="关闭浏览器" title="关闭浏览器，任务继续"><X size={16}/></button></div> : null}
-    <form className="browser-toolbar" onSubmit={e=>{e.preventDefault();try{void manual('navigate',browserAddress(address));}catch(e){setError(String(e));}}}>
+    <form className="browser-toolbar" onSubmit={e=>{e.preventDefault();try{const url=browserAddress(address);void manual('navigate',url);}catch(e){setInvalidAddress(true);setError(String(e));}}}>
       <button type="button" className="icon-button" aria-label="网页后退" disabled={!ready||navigating} onClick={()=>void manual('back')}><ArrowLeft size={15}/></button>
       <button type="button" className="icon-button" aria-label="网页前进" disabled={!ready||navigating} onClick={()=>void manual('forward')}><ArrowRight size={15}/></button>
       <button type="button" className="icon-button" aria-label="刷新网页" disabled={!ready||navigating} onClick={()=>void manual('reload')}>{loading?<LoaderCircle size={15} className="spin"/>:<RefreshCw size={15}/>}</button>
-      <input aria-label="网页地址" value={address} onFocus={()=>{addressFocused.current=true;}} onBlur={()=>{addressFocused.current=false;}} onChange={e=>setAddress(e.target.value)} placeholder="输入网址" spellCheck={false} disabled={!ready}/>
+      <div className="input-shell browser-address"><Globe size={15} aria-hidden="true"/>
+        <input aria-label="网页地址" value={address} onFocus={()=>{addressFocused.current=true;}} onBlur={()=>{addressFocused.current=false;}} aria-invalid={invalidAddress || undefined} onChange={e=>{setAddress(e.target.value);if(invalidAddress){setInvalidAddress(false);setError('');}}} placeholder="输入网址" spellCheck={false} disabled={!ready}/>
+        <button type="submit" className="icon-button" aria-label="打开网页地址" disabled={!ready || navigating || !address.trim()}><ArrowRight size={15}/></button>
+      </div>
     </form>
     <div className="browser-status" role="status"><span className={`browser-status-dot ${state.status}`}/><span title={state.action}>{state.status==='working'?state.action:state.status==='stopped'?'你正在控制浏览器':state.status==='error'?state.action||'操作未完成':state.title||'浏览器已就绪'}</span>{state.status==='working'||state.status==='error'?<><kbd>Esc 接管</kbd><button className="browser-takeover" title="停止浏览器操作，其他任务继续" onClick={()=>void call('browser_takeover',{sessionId}).catch(e=>setError(String(e)))}><Square size={10} fill="currentColor"/>接管</button></>:null}</div>
     {error?<div className="browser-error" role="alert"><span>{error}</span><button className="icon-button" aria-label="关闭浏览器错误" onClick={()=>setError('')}><X size={13}/></button></div>:null}

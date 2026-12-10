@@ -31,7 +31,7 @@ describe('agent command routing', () => {
   });
   it('discovers Gemini native commands without advertising unsupported manual compaction', () => {
     const commands = commandMatches('/', 'gemini', ['review', 'mcp:list', 'compact', '../../bad']);
-    expect(commands.find(command => command.name === '/review')?.detail).toContain('Gemini CLI');
+    expect(commands.find(command => command.name === '/review')?.detail).toContain('Antigravity CLI');
     expect(commands.some(command => command.name === '/mcp:list')).toBe(true);
     expect(commands.some(command => command.name === '/compact')).toBe(false);
     expect(commands.some(command => command.name === '/goal')).toBe(false);

@@ -19,9 +19,11 @@ it('requires an explicit selection and confirmation before staging a restore', a
   await act(async () => root.render(<DataSettings busy={false}/>));
   mocks.open.mockResolvedValue('D:/Backups/chat.supercode-backup');
   await act(async () => button('选择备份').click());
-  expect(node.textContent).toContain('chat.supercode-backup');
+  const confirmation = document.querySelector('[role="dialog"][aria-label="确认恢复备份"]')!;
+  expect(confirmation.textContent).toContain('chat.supercode-backup');
+  expect(node.querySelector('[role="dialog"]')).toBeNull();
   expect(mocks.call).not.toHaveBeenCalledWith('prepare_data_restore', expect.anything());
-  await act(async () => button('准备恢复').click());
+  await act(async () => [...confirmation.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === '准备恢复')!.click());
   expect(mocks.call).toHaveBeenCalledWith('prepare_data_restore', { path: 'D:/Backups/chat.supercode-backup' });
   expect(mocks.call).not.toHaveBeenCalledWith('request_app_exit');
 });

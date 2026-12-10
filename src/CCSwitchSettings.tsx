@@ -1,5 +1,6 @@
+import { SearchField } from './SearchField';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { call, desktop } from './api';
 import type { AgentProfile } from './types';
 import { providerAgents } from './providerOrder';
@@ -54,8 +55,8 @@ export default function CCSwitchSettings({ agent, busy = false, runningConnectio
   }
   return <div className="cc-settings">
     <div className="provider-picker-heading"><h3>CC Switch 导入 · {agentName}</h3><button className="quiet-button" disabled={working} onClick={back}><ArrowLeft size={15} />返回</button></div>
-    <div className="cc-path-row"><label htmlFor="cc-path">配置路径</label><input id="cc-path" value={path} disabled={working || busy} onChange={e => { databasePath.current = e.target.value; setPath(e.target.value); setScanData(undefined); setSelected([]); setMessage(''); setError(''); }} placeholder="自动识别 CC Switch 数据库或旧版配置" /><button className="quiet-button" disabled={!desktop || working || busy} onClick={() => void run(revision => scan(null, revision))}>自动识别</button><button className="quiet-button" disabled={!desktop || working || busy} onClick={() => void run(revision => scan(path.trim() || null, revision))}><RefreshCw size={14} className={working ? 'spin' : ''} />读取</button></div>
-    <div className="cc-list-toolbar"><div className="search-field"><Search size={15} /><input aria-label="搜索导入配置" placeholder={`搜索 ${agentName} 连接`} value={search} onChange={e => setSearch(e.target.value)} /></div><span>已选 {selectedIds.length} / {source.length}</span><button className="quiet-button" disabled={working || busy || !availableVisible.length} onClick={() => setSelected(old => [...new Set([...old, ...availableVisible.map(p => p.id)])])}>{search ? '全选当前' : '全选'}</button><button className="quiet-button" disabled={working || busy || !selectedIds.length} onClick={() => setSelected([])}>清空</button></div>
+    <div className="cc-path-row"><label htmlFor="cc-path">配置路径</label><input id="cc-path" className="code-input" spellCheck={false} value={path} disabled={working || busy} onChange={e => { databasePath.current = e.target.value; setPath(e.target.value); setScanData(undefined); setSelected([]); setMessage(''); setError(''); }} placeholder="自动识别 CC Switch 数据库或旧版配置" /><button className="quiet-button" disabled={!desktop || working || busy} onClick={() => void run(revision => scan(null, revision))}>自动识别</button><button className="quiet-button" disabled={!desktop || working || busy} onClick={() => void run(revision => scan(path.trim() || null, revision))}><RefreshCw size={14} className={working ? 'spin' : ''} />读取</button></div>
+    <div className="cc-list-toolbar"><SearchField className="search-field" aria-label="搜索导入配置" placeholder={`搜索 ${agentName} 连接`} value={search} onValueChange={setSearch}/><span>已选 {selectedIds.length} / {source.length}</span><button className="quiet-button" disabled={working || busy || !availableVisible.length} onClick={() => setSelected(old => [...new Set([...old, ...availableVisible.map(p => p.id)])])}>{search ? '全选当前' : '全选'}</button><button className="quiet-button" disabled={working || busy || !selectedIds.length} onClick={() => setSelected([])}>清空</button></div>
     <div className="cc-source-list">{visible.map(p => <label className="cc-source-row" key={p.id}>
       <input aria-label={`导入 ${p.name} · ${p.agent}`} type="checkbox" checked={selectedIds.includes(p.id)} disabled={working || busy || inUse(p)} onChange={e => setSelected(old => e.target.checked ? [...old, p.id] : old.filter(id => id !== p.id))} />
       <span><strong>{p.name}</strong><small>{agentName}{p.model ? ` · ${p.model}` : ''}</small></span>

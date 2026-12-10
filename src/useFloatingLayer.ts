@@ -29,6 +29,11 @@ export function useFloatingLayer<T extends HTMLElement = HTMLDivElement>(open: b
     const update = () => {
       const trigger = root.current?.getBoundingClientRect();
       if (!trigger) return;
+      const host = root.current?.closest<HTMLElement>('.workspace,.side-chat,.settings-content,.right-pane');
+      const boundary = host?.getBoundingClientRect();
+      const left = boundary?.width ? Math.max(12, boundary.left + 12) : 12;
+      const right = boundary?.width ? Math.min(window.innerWidth - 12, boundary.right - 12) : window.innerWidth - 12;
+      popup.style.maxWidth = `${Math.max(0, right - left)}px`;
       const above = trigger.top - 22, below = window.innerHeight - trigger.bottom - 22;
       const down = above < Math.min(popup.scrollHeight, 280) && below > above;
       popup.style.top = down ? 'calc(100% + 10px)' : 'auto';
@@ -36,9 +41,11 @@ export function useFloatingLayer<T extends HTMLElement = HTMLDivElement>(open: b
       popup.style.setProperty('--layer-height', `${Math.max(80, down ? below : above)}px`);
       popup.style.setProperty('--layer-shift', '0px');
       const bounds = popup.getBoundingClientRect();
-      popup.style.setProperty('--layer-shift', `${Math.max(12 - bounds.left, Math.min(0, window.innerWidth - 12 - bounds.right))}px`);
+      popup.style.setProperty('--layer-shift', `${Math.max(left - bounds.left, Math.min(0, right - bounds.right))}px`);
     };
     update(); const observer = new ResizeObserver(update); observer.observe(popup);
+    const host = root.current?.closest<HTMLElement>('.workspace,.side-chat,.settings-content,.right-pane');
+    if (host) observer.observe(host);
     window.addEventListener('resize', update);
     return () => { observer.disconnect(); window.removeEventListener('resize', update); };
   }, [open, position]);
@@ -50,7 +57,10 @@ export function useFloatingLayer<T extends HTMLElement = HTMLDivElement>(open: b
     event.preventDefault();
     const current = items.indexOf(document.activeElement as HTMLElement);
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : event.key === 'ArrowDown' ? (current + 1) % items.length : (current <= 0 ? items.length : current) - 1;
-    items[next].focus();
+    items[next].focus({ preventScroll: true });
+    const area = popup!.getBoundingClientRect(), item = items[next].getBoundingClientRect();
+    if (item.top < area.top) popup!.scrollTop -= area.top - item.top;
+    else if (item.bottom > area.bottom) popup!.scrollTop += item.bottom - area.bottom;
   }
   return { root, id, dismiss, navigate, restoreFocus: () => root.current?.querySelector<HTMLButtonElement>(':scope > button')?.focus({ preventScroll: true }) };
 }

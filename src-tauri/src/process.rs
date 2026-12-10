@@ -228,7 +228,7 @@ impl JobGuard {
         Self::attach_pid(child.id())
     }
 
-    fn attach_pid(pid: u32) -> Result<Self, String> {
+    pub(crate) fn attach_pid(pid: u32) -> Result<Self, String> {
         #[cfg(windows)]
         unsafe {
             use windows_sys::Win32::{

@@ -107,11 +107,11 @@ it('sends a Gemini side chat with its own name and approval mode while keeping o
   missing = false;
   localStorage.setItem('supercode.execution-permissions.v1', JSON.stringify({ claude: 'full' }));
   await render({ key: 'gemini-draft', text: 'Gemini 侧边任务', connectionId: 'gemini-api' }, { agent: 'gemini' });
-  expect(container.querySelector('.side-chat-agent')!.textContent).toBe('Gemini CLI');
+  expect(container.querySelector('.side-chat-agent')!.textContent).toBe('Antigravity CLI');
   expect(container.querySelector('.side-chat-agent img')!.getAttribute('src')).toBe('/brands/google.png');
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="侧边聊天权限模式"]')!.click());
   const options = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
-  expect(options.map(option => option.querySelector('strong')!.textContent)).toEqual(['只读', '请求批准', '完全访问权限']);
+  expect(options.map(option => option.querySelector('strong')!.textContent)).toEqual(['只读', '请求批准']);
   await act(async () => options.find(option => option.querySelector('strong')!.textContent === '请求批准')!.click());
   await send();
   expect(call).toHaveBeenCalledWith('check_chat_connection', { agent: 'gemini', connectionId: 'gemini-api', sessionId: null });

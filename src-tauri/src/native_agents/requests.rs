@@ -55,7 +55,7 @@ impl Client {
             crate::managed_services::configure(&mut command, app, session.as_deref());
         }
         let gemini = args.first().is_some_and(|arg| arg == "--acp");
-        if gemini {
+        if gemini || super::antigravity::is_launch(launch) {
             gemini::clear_environment(&mut command);
         }
         let transient_home = gemini

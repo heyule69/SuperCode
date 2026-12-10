@@ -19,6 +19,7 @@ use tokio::{
     sync::{mpsc, oneshot, Mutex, Notify},
 };
 mod gemini;
+pub(crate) mod antigravity;
 pub(crate) mod gemini_accounts;
 pub(crate) mod google_plan;
 mod mapper;
@@ -39,11 +40,18 @@ fn validate_acp(agent: &str, initialized: &Value) -> Result<(), String> {
             crate::agents::name(agent)
         ));
     }
+    if agent == "gemini" && initialized["agentInfo"]["name"].as_str().is_some_and(|name| name.to_ascii_lowercase().contains("antigravity")) {
+        return antigravity::validate(initialized);
+    }
     if agent == "gemini" {
         let version = initialized["agentInfo"]["version"]
             .as_str()
             .ok_or("Gemini CLI 未提供版本，无法验证受管权限；请修复安装后使用")?;
-        crate::agents::compatible_version(agent, version)?;
+        let parsed = crate::agent_versions::installed_version(version)
+            .ok_or("无法识别 Gemini CLI 版本，请修复安装后使用")?;
+        if parsed < semver::Version::new(0, 63, 0) {
+            return Err("Gemini CLI 需要 0.63.0 或以上版本，请更新或修复安装后使用".into());
+        }
     }
     Ok(())
 }
@@ -61,7 +69,9 @@ pub async fn probe_cancel(
         "opencode" | "gemini" | "pi" | "codex" => {
             let pi = agent == "pi";
             let mut env = vec![];
-            let args = if agent == "gemini" {
+            let args = if agent == "gemini" && antigravity::is_launch(launch) {
+                antigravity::args("ask")
+            } else if agent == "gemini" {
                 let home = gemini::home(
                     &std::env::temp_dir().join("supercode-native-probes"),
                     None,
@@ -930,6 +940,27 @@ async fn start_configured(
         } else {
             env.extend(opencode_environment(&config, permission));
         }
+    } else if agent == "gemini" && antigravity::is_launch(launch) {
+        config["_antigravity"] = json!(true);
+        if permission != "summary" && (controller || config["_supercodeSingleWorker"] == true) {
+            return Err("Antigravity CLI 暂不支持 SuperCode 的 Agent 联动。请为联动任务选择其他 Agent。".into());
+        }
+        if config["official"] != true {
+            let (base, _) = gemini::api_endpoint(&config);
+            if !reqwest::Url::parse(&base).ok().is_some_and(|url| url.scheme() == "https" && url.host_str() == Some("generativelanguage.googleapis.com") && url.port().is_none() && url.username().is_empty() && url.password().is_none()) {
+                return Err("Antigravity CLI 不支持此 Gemini API 网关。可在 OpenCode 或 Pi 中配置该连接。".into());
+            }
+            let key = crate::providers::key(&config).ok_or("请先登录 Antigravity，或配置 Gemini API Key。")?;
+            env.push(("GEMINI_API_KEY".into(), key.to_owned()));
+        }
+        args.extend(antigravity::args(permission));
+        if !connection_test && permission != "summary"
+            && client_features::servers_for_session(app, session.map(|s| s.id.as_str()))?
+                .iter()
+                .any(|server| server.enabled && server.url.is_some())
+        {
+            args.push("--process-per-session".into());
+        }
     } else if agent == "gemini" {
         let home = gemini::home(
             &app.state::<AppState>().data_dir,
@@ -1133,12 +1164,13 @@ async fn probe_completion(
     } else if is_acp(agent) {
         let initialized = probe_request(client, events, "initialize", init()).await?;
         validate_acp(agent, &initialized)?;
-        if agent == "gemini" {
+        if agent == "gemini" && (config["_antigravity"] != true || config["official"] != true) {
+            let auth = if config["_antigravity"] == true { json!({"methodId":"gemini-api-key"}) } else { gemini::authentication(config) };
             probe_request(
                 client,
                 events,
                 "authenticate",
-                gemini::authentication(config),
+                auth,
             )
             .await?;
         }
@@ -1153,6 +1185,9 @@ async fn probe_completion(
             .as_str()
             .ok_or("ACP 未返回测试会话 ID")?
             .to_owned();
+        if config["_antigravity"] == true {
+            antigravity::configure_session(client, &id, &session, "summary", Some(&wire), None).await?;
+        } else {
         probe_request(
             client,
             events,
@@ -1160,6 +1195,7 @@ async fn probe_completion(
             json!({"sessionId":id,"modelId":if agent=="gemini" {wire.clone()}else{format!("supercode/{wire}")}}),
         )
         .await?;
+        }
         id
     } else {
         probe_request(client, events, "initialize", json!({"clientInfo":{"name":"supercode","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}})).await?;
@@ -1425,6 +1461,9 @@ pub async fn send(
             json!({"thread":{"id":boot.native}}),
         ),
     );
+    let agy = config["_antigravity"] == true;
+    let remembered = if agy { state.store.antigravity_native(&s.id)? } else { None };
+    let resume_native = s.native_id.as_ref().filter(|id| !agy || remembered.as_ref() == Some(*id));
     let startup = if let Some(ready) = resumed {
         Ok(ready)
     } else {
@@ -1444,13 +1483,12 @@ pub async fn send(
                     Ordering::Release,
                 );
                 validate_acp(&s.agent, &init)?;
-                if s.agent == "gemini" {
-                    client
-                        .request("authenticate", gemini::authentication(&config), 60)
-                        .await?;
+                if s.agent == "gemini" && (!agy || config["official"] != true) {
+                    let auth = if agy { json!({"methodId":"gemini-api-key"}) } else { gemini::authentication(&config) };
+                    client.request("authenticate", auth, 60).await?;
                 }
                 let mut p = json!({"cwd":cwd,"mcpServers":mcp_for_session(app,&s.agent,Some(&s.id))?});
-                let method = if let Some(native) = &s.native_id {
+                let method = if let Some(native) = resume_native {
                     if init["agentCapabilities"]["loadSession"] != true {
                         return Err(format!(
                             "本机 {} 不支持恢复会话，请更新",
@@ -1463,9 +1501,8 @@ pub async fn send(
                     "session/new"
                 };
                 let v = client.request(method, p, 120).await?;
-                let native = s
-                    .native_id
-                    .clone()
+                let native = resume_native
+                    .cloned()
                     .or_else(|| v["sessionId"].as_str().map(str::to_owned))
                     .ok_or("ACP 未返回会话 ID")?;
                 Ok((native, v))
@@ -1493,7 +1530,7 @@ pub async fn send(
         }
     };
     // setup_events consumes load replay and preserves pending startup requests.
-    let selected = model
+    let mut selected = model
         .or(s.model.clone())
         .or_else(|| config["model"].as_str().map(str::to_owned))
         .or_else(|| {
@@ -1509,6 +1546,9 @@ pub async fn send(
                     .map(str::to_owned)
             }
         });
+    if agy {
+        selected = antigravity::selected_model(&defaults, selected.as_deref());
+    }
     let selected_wire = selected.as_ref().map(|m| {
         if s.agent == "gemini" {
             wire_model(&config, m)
@@ -1519,6 +1559,9 @@ pub async fn send(
         }
     });
     let configure = setup_events(app, &boot, &mut rx, async {
+        if agy {
+            return antigravity::configure_session(&client, &native, &defaults, permission, selected_wire.as_deref(), effort.as_deref()).await;
+        }
         if s.agent == "gemini" {
             let mode = gemini::mode(permission);
             if !defaults["modes"]["availableModes"]
@@ -1589,7 +1632,11 @@ pub async fn send(
         return Err(e);
     }
     let state = app.state::<AppState>();
-    state.store.bind_native(&s.id, &native)?;
+    if agy && remembered.as_deref() != Some(native.as_str()) {
+        state.store.bind_antigravity_native(&s.id, &native)?;
+    } else {
+        state.store.bind_native(&s.id, &native)?;
+    }
     state.store.set_model(&s.id, selected.as_deref())?;
     state.store.save_chat_input(&crate::client_features::user_message_id(&metadata),&s.id,text,&metadata)?;
     if s.title == "新会话" {
@@ -1599,6 +1646,11 @@ pub async fn send(
     }
     let turn = Arc::new(boot.after_setup(native));
     let instructions = client_features::instructions_for_session(app,Some(&s.id))?;
+    let migration_context = if agy && s.native_id.is_some() && resume_native.is_none() {
+        antigravity::legacy_context(state.store.messages(&s.id, None)?, text)
+    } else { None };
+    let mut content = content;
+    if let Some(context) = migration_context { content.insert(0, json!({"type":"text","text":context})); }
     let prompt = prompt_content(&s.agent, &content, &instructions);
     let params = if turn.agent == "pi" {
         prompt
@@ -1906,11 +1958,18 @@ pub async fn summary(
             summary_request(&client,&mut rx,"get_state",json!({})).await?["sessionId"].as_str().ok_or("Pi 未返回会话 ID")?.to_owned()
         } else {
             let initialized=summary_request(&client,&mut rx,"initialize",init()).await?;validate_acp(&session.agent,&initialized)?;
-            if session.agent=="gemini" {summary_request(&client,&mut rx,"authenticate",gemini::authentication(&config)).await?;}
-            summary_request(&client,&mut rx,"session/new",json!({"cwd":cwd,"mcpServers":[]})).await?["sessionId"].as_str().ok_or("ACP 未返回会话 ID")?.to_owned()
+            let agy = config["_antigravity"] == true;
+            if session.agent=="gemini" && (!agy || config["official"] != true) {
+                let auth = if agy { json!({"methodId":"gemini-api-key"}) } else { gemini::authentication(&config) };
+                summary_request(&client,&mut rx,"authenticate",auth).await?;
+            }
+            let defaults = summary_request(&client,&mut rx,"session/new",json!({"cwd":cwd,"mcpServers":[]})).await?;
+            let native = defaults["sessionId"].as_str().ok_or("ACP 未返回会话 ID")?.to_owned();
+            if agy { let model = antigravity::selected_model(&defaults, session.model.as_deref()); antigravity::configure_session(&client, &native, &defaults, "summary", model.as_deref(), None).await?; }
+            native
         };
-        if session.agent=="gemini" {summary_request(&client,&mut rx,"session/set_mode",json!({"sessionId":native,"modeId":"plan"})).await?;}
-        if let Some(model)=session.model.as_deref() {
+        if session.agent=="gemini" && config["_antigravity"] != true {summary_request(&client,&mut rx,"session/set_mode",json!({"sessionId":native,"modeId":"plan"})).await?;}
+        if let Some(model)=session.model.as_deref().filter(|_| config["_antigravity"] != true) {
             let model=if session.agent=="gemini" {wire_model(&config,model)}else if config["baseUrl"].is_string(){format!("supercode/{}",wire_model(&config,model))}else{model.to_owned()};
             if session.agent=="pi" { let(p,id)=model.split_once('/').ok_or("Pi 模型缺少供应商")?;summary_request(&client,&mut rx,"set_model",json!({"provider":p,"modelId":id})).await?; }
             else if session.agent == "opencode" && config["official"] == true {

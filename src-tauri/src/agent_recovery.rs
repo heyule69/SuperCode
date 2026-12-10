@@ -98,7 +98,6 @@ fn package_matches(id: &str, name: &str) -> bool {
                 || name.starts_with("@anthropic-ai/claude-code-win32-")
         }
         "opencode" => name == "opencode-ai" || name.starts_with("opencode-windows-"),
-        "gemini" => name == "@google/gemini-cli",
         "pi" => matches!(
             name,
             "@earendil-works/pi-coding-agent" | "@mariozechner/pi-coding-agent"
@@ -107,6 +106,17 @@ fn package_matches(id: &str, name: &str) -> bool {
     }
 }
 fn static_version(id: &str, launch: &Launch) -> Option<String> {
+    if id == "gemini" {
+        if launch.source != "managed" || !crate::native_agents::antigravity::is_launch(launch) {
+            return None;
+        }
+        let record = json_file(&launch.program.parent()?.join("previous-installation.json")).ok()?;
+        if record["agent"] != id {
+            return None;
+        }
+        return crate::agent_versions::installed_version(record["version"].as_str()?)
+            .map(|version| version.to_string());
+    }
     let path = launch
         .prefix
         .first()
@@ -143,7 +153,9 @@ fn static_version(id: &str, launch: &Launch) -> Option<String> {
 fn launch(id: &str, text: &str) -> Result<Launch, String> {
     let launch: Launch =
         serde_json::from_str(text).map_err(|_| "上一 Agent 配置无效".to_owned())?;
-    let prefix_valid = if matches!(id, "pi" | "gemini") {
+    let prefix_valid = if id == "gemini" {
+        crate::native_agents::antigravity::is_launch(&launch)
+    } else if id == "pi" {
         launch.prefix.len() == 1
             && launch.prefix.first().is_some_and(|path| {
                 Path::new(path).is_absolute()
@@ -528,9 +540,9 @@ mod tests {
         assert_eq!(compatibility("pi", Some("0.60.0")).0, "unsupported");
         assert_eq!(compatibility("pi", Some("1.0.4")).0, "unverified");
         assert_eq!(compatibility("pi", None).0, "unverified");
-        assert_eq!(compatibility("gemini", Some("0.63.0")).0, "covered");
-        assert_eq!(compatibility("gemini", Some("0.62.0")).0, "unsupported");
-        assert_eq!(compatibility("gemini", Some("0.64.0")).0, "unverified");
+        assert_eq!(compatibility("gemini", Some("1.5.28")).0, "covered");
+        assert_eq!(compatibility("gemini", Some("1.5.21")).0, "unsupported");
+        assert_eq!(compatibility("gemini", Some("1.5.29")).0, "unverified");
         let evidence: serde_json::Value =
             serde_json::from_str(include_str!("../../resources/agent-compatibility.json")).unwrap();
         assert_eq!(evidence["evidenceScope"], "controlled_protocol_fixtures");
@@ -597,9 +609,9 @@ mod tests {
 
         let root = fixture
             .root
-            .join("agents/gemini")
+            .join("agents/pi")
             .join(uuid::Uuid::new_v4().to_string());
-        let script = root.join("node_modules/@google/gemini-cli/bundle/gemini.js");
+        let script = root.join("node_modules/@earendil-works/pi-coding-agent/dist/cli.js");
         fs::create_dir_all(script.parent().unwrap()).unwrap();
         fs::write(&script, b"// fixture, never executed").unwrap();
         let selected = Launch {
@@ -610,15 +622,15 @@ mod tests {
         let previous = serde_json::to_string(&selected).unwrap();
         fs::write(
             root.join("previous-installation.json"),
-            serde_json::to_vec(&json!({"agent":"gemini","previous":previous})).unwrap(),
+            serde_json::to_vec(&json!({"agent":"pi","previous":previous})).unwrap(),
         )
         .unwrap();
         let saved = serde_json::to_string(&selected).unwrap();
         fixture
             .store
-            .set_setting("agent_install_gemini", &saved)
+            .set_setting("agent_install_pi", &saved)
             .unwrap();
-        let recovered = rollback_record(&fixture.store, &aliased_data, "gemini").unwrap();
+        let recovered = rollback_record(&fixture.store, &aliased_data, "pi").unwrap();
         assert_eq!(recovered.current, saved);
         assert_eq!(recovered.target.prefix, selected.prefix);
         assert_eq!(recovered.target.program, selected.program);
@@ -705,29 +717,36 @@ mod tests {
     }
 
     #[test]
-    fn gemini_recovery_reads_bundled_metadata_and_preserves_node_script_arguments() {
+    fn antigravity_recovery_reads_native_metadata_and_rejects_the_gemini_script() {
         let fixture = Fixture::new();
         let package = fixture.root.join("node_modules/@google/gemini-cli");
         let script = package.join("bundle/gemini.js");
         fs::create_dir_all(script.parent().unwrap()).unwrap();
         fs::write(&script, b"// fixture, never executed").unwrap();
-        fs::write(
-            package.join("package.json"),
-            br#"{"name":"@google/gemini-cli","version":"0.63.0"}"#,
-        )
-        .unwrap();
-        let selected = Launch {
+        let legacy = Launch {
             program: fixture.old.program.clone(),
             prefix: vec![script.to_string_lossy().into_owned()],
             source: "managed".into(),
         };
+        assert!(launch("gemini", &serde_json::to_string(&legacy).unwrap()).is_err());
+        let program = fixture.root.join("agy.exe");
+        fs::copy(&fixture.old.program, &program).unwrap();
+        fs::write(
+            fixture.root.join("previous-installation.json"),
+            br#"{"agent":"gemini","version":"1.5.28"}"#,
+        )
+        .unwrap();
+        let selected = Launch {
+            program,
+            prefix: Vec::new(),
+            source: "managed".into(),
+        };
         assert_eq!(
             static_version("gemini", &selected).as_deref(),
-            Some("0.63.0")
+            Some("1.5.28")
         );
         let saved = serde_json::to_string(&selected).unwrap();
-        assert_eq!(launch("gemini", &saved).unwrap().prefix, selected.prefix);
-        assert!(launch("codex", &saved).is_err());
+        assert_eq!(launch("gemini", &saved).unwrap().program, selected.program);
     }
 
     #[test]

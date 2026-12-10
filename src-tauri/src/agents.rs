@@ -22,7 +22,7 @@ pub fn name(id: &str) -> &str {
         "claude" => "Claude Code",
         "opencode" => "OpenCode",
         "pi" => "Pi",
-        "gemini" => "Gemini CLI",
+        "gemini" => "Antigravity CLI",
         _ => id,
     }
 }
@@ -119,28 +119,14 @@ fn native_paths(id: &str) -> Vec<String> {
     }
 }
 fn at_root(id: &str, root: &Path, node: Option<&Path>, source: &str) -> Option<Launch> {
-    if matches!(id, "pi" | "gemini") {
-        let scripts: &[&str] = if id == "gemini" {
-            &[
-                "node_modules/@google/gemini-cli/bundle/gemini.js",
-                "node_modules/@google/gemini-cli/dist/index.js",
-            ]
-        } else {
-            &[
-                "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
-                "node_modules/@mariozechner/pi-coding-agent/dist/cli.js",
-            ]
-        };
-        for relative in scripts {
+    if id == "gemini" {
+        return at_root("agy", root, None, source);
+    }
+    if id == "pi" {
+        for relative in ["node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js", "node_modules/@mariozechner/pi-coding-agent/dist/cli.js"] {
             let script = root.join(relative);
-            if script.is_file() {
-                if let Some(node) = node {
-                    return Some(Launch {
-                        program: node.into(),
-                        prefix: vec![ordinary(script).to_string_lossy().into_owned()],
-                        source: source.into(),
-                    });
-                }
+            if let Some(node) = node.filter(|_| script.is_file()) {
+                return Some(Launch { program: node.into(), prefix: vec![ordinary(script).to_string_lossy().into_owned()], source: source.into() });
             }
         }
     }
@@ -173,6 +159,7 @@ pub(crate) fn local(id: &str) -> Option<Launch> {
     if let Some(v) = std::env::var_os("LOCALAPPDATA") {
         let base = PathBuf::from(v).join("pnpm");
         dirs.extend([base.clone(), base.join("global/5")]);
+        if id == "gemini" { dirs.push(base.parent()?.join("agy/bin")); }
     }
     if let Some(v) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
         let home = PathBuf::from(v);
@@ -206,7 +193,10 @@ fn from_path(id: &str, path: &Path, node: Option<&Path>, source: &str) -> Option
     if matches!(suffix.to_ascii_lowercase().as_str(), "cmd" | "ps1" | "bat") {
         return at_root(id, path.parent()?, node, source);
     }
-    if matches!(id, "pi" | "gemini") && matches!(suffix, "js" | "mjs") {
+    if id == "gemini" && !path.file_stem().and_then(|name| name.to_str()).is_some_and(|name| name.eq_ignore_ascii_case("agy")) {
+        return None;
+    }
+    if id == "pi" && matches!(suffix, "js" | "mjs") {
         return Some(Launch {
             program: node?.into(),
             prefix: vec![ordinary(path.into()).to_string_lossy().into()],
@@ -225,13 +215,16 @@ fn from_path(id: &str, path: &Path, node: Option<&Path>, source: &str) -> Option
         source: source.into(),
     })
 }
+fn matches_agent(id: &str, launch: &Launch) -> bool {
+    launch.valid() && (id != "gemini" || crate::native_agents::antigravity::is_launch(launch))
+}
 pub fn resolve(app: &AppHandle, id: &str) -> Result<Launch, String> {
     validate(id)?;
     let state = app.state::<AppState>();
     let configured = state.store.setting(&format!("agent_path_{id}"))?;
     if let Some(s) = configured.as_deref().filter(|s| *s != "null") {
         let v: Launch = serde_json::from_str(s).map_err(|_| "Agent 配置无效")?;
-        if v.valid() {
+        if matches_agent(id, &v) {
             return Ok(v);
         }
     }
@@ -248,7 +241,7 @@ pub fn resolve(app: &AppHandle, id: &str) -> Result<Launch, String> {
     }
     if let Some(s) = state.store.setting(&format!("agent_install_{id}"))? {
         let v: Launch = serde_json::from_str(&s).map_err(|_| "Agent 安装记录无效")?;
-        if v.valid() {
+        if matches_agent(id, &v) {
             return Ok(v);
         }
     }
@@ -322,8 +315,14 @@ pub(crate) fn progress(
     let _ = app.emit("agent-install-progress", s);
 }
 pub async fn capture(launch: &Launch, args: &[&str], cwd: &Path) -> Result<String, String> {
-    let mut child = launch
-        .command(args)
+    capture_command(launch.command(args), cwd).await
+}
+
+pub(crate) async fn capture_command(
+    mut command: tokio::process::Command,
+    cwd: &Path,
+) -> Result<String, String> {
+    let mut child = command
         .current_dir(cwd)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -384,9 +383,9 @@ pub async fn list_agents(app: AppHandle) -> Result<Vec<AgentStatus>, String> {
 pub(crate) fn compatible_version(id: &str, version: &str) -> Result<(), String> {
     if id == "gemini" {
         let parsed = crate::agent_versions::installed_version(version)
-            .ok_or("无法识别 Gemini CLI 版本，请修复安装后使用")?;
-        if parsed < semver::Version::new(0, 63, 0) {
-            return Err("Gemini CLI 需要 0.63.0 或以上版本，请更新或修复安装后使用".into());
+            .ok_or("无法识别 Antigravity CLI 版本，请修复安装后使用")?;
+        if parsed < semver::Version::new(1, 5, 22) {
+            return Err("请更新到 Antigravity CLI 1.5.22 或以上版本。".into());
         }
     }
     if id == "pi"
@@ -493,7 +492,6 @@ pub async fn install_agent(
     let result = async {
         let target = app.state::<crate::agent_versions::Versions>().target(&id, version.as_deref()).await?;
         if cancel.load(Ordering::Relaxed) { return Err("已取消，原有配置已保留".into()); }
-        let package = crate::agent_versions::package_spec(&id, &target)?;
         let previous_resolved = resolve(&app, &id).ok();
         let root = app
             .state::<AppState>()
@@ -505,15 +503,15 @@ pub async fn install_agent(
             .await
             .map_err(|e| e.to_string())?;
         let root = ordinary(root.canonicalize().map_err(|e| e.to_string())?);
-        let node = crate::automation::install_agent_package(
-            &app,
-            &id,
-            &root,
-            &package,
-            cancel.clone(),
-        )
-        .await?;
-        let launch = at_root(&id, &root, Some(&node), "managed").ok_or("安装包缺少 Agent 程序")?;
+        let launch = if id == "gemini" {
+            crate::native_agents::antigravity::install(&root, &target, &cancel, |received,total| {
+                progress(&app, &id, "downloading", "正在下载 Google Antigravity CLI", Some(received), total, cancel.clone());
+            }).await?
+        } else {
+            let package = crate::agent_versions::package_spec(&id, &target)?;
+            let node = crate::automation::install_agent_package(&app, &id, &root, &package, cancel.clone()).await?;
+            at_root(&id, &root, Some(&node), "managed").ok_or("安装包缺少 Agent 程序")?
+        };
         progress(
             &app,
             &id,
@@ -670,32 +668,14 @@ mod tests {
         );
     }
     #[test]
-    fn gemini_discovers_current_bundle_and_legacy_script_without_execution() {
-        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-        let legacy = root.join("node_modules/@google/gemini-cli/dist/index.js");
-        let bundle = root.join("node_modules/@google/gemini-cli/bundle/gemini.js");
+    fn antigravity_does_not_discover_the_legacy_node_cli() {
+        let root = std::env::temp_dir().join(format!("supercode-antigravity-discovery-{}",uuid::Uuid::new_v4()));
+        let legacy = root.join("node_modules/@google/gemini-cli/bundle/gemini.js");
         std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
-        std::fs::create_dir_all(bundle.parent().unwrap()).unwrap();
-        std::fs::write(&legacy, b"// fixture, never executed").unwrap();
-        let node = root.join("node.exe");
-        assert_eq!(
-            at_root("gemini", &root, Some(&node), "managed")
-                .unwrap()
-                .prefix,
-            [ordinary(legacy).to_string_lossy().into_owned()]
-        );
-        std::fs::write(&bundle, b"// fixture, never executed").unwrap();
-        let launch = at_root("gemini", &root, Some(&node), "managed").unwrap();
-        assert_eq!(launch.program, node);
-        assert_eq!(
-            launch.prefix,
-            [ordinary(bundle).to_string_lossy().into_owned()]
-        );
+        std::fs::write(&legacy, "// old Gemini CLI").unwrap();
         assert!(at_root("gemini", &root, None, "managed").is_none());
-        assert!(compatible_version("gemini", "gemini-cli 0.63.0").is_ok());
-        assert!(compatible_version("gemini", "0.62.0").is_err());
-        assert!(compatible_version("gemini", "unknown").is_err());
-        std::fs::remove_dir_all(root).unwrap();
+        assert!(!matches_agent("gemini", &Launch { program: PathBuf::from("gemini.exe"), prefix: vec![], source: "old".into() }));
+        let _ = std::fs::remove_file(legacy);
     }
     #[test]
     fn discovery_ignores_shell_wrappers_without_real_program() {

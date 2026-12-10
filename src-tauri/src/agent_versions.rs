@@ -76,6 +76,7 @@ fn metadata_version(id: &str, value: &Value) -> Result<String, String> {
 }
 impl Versions {
     async fn fetch(&self, id: &str) -> Result<String, String> {
+        if id == "gemini" { return Ok(crate::native_agents::antigravity::release(&self.http).await?.version); }
         let url = format!("https://registry.npmjs.org/{}/latest", package_name(id)?);
         let response = self
             .http

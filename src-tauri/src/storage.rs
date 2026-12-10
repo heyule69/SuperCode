@@ -828,6 +828,23 @@ impl Store {
         Ok(())
     }
 
+    pub(crate) fn antigravity_native(&self, id: &str) -> Result<Option<String>> {
+        self.setting(&format!("antigravity_session_{id}"))
+    }
+
+    pub(crate) fn bind_antigravity_native(&self, id: &str, native: &str) -> Result<()> {
+        let mut connection = self.0.lock().map_err(|error| error.to_string())?;
+        let tx = connection.transaction().map_err(|error| error.to_string())?;
+        tx.execute("UPDATE sessions SET native_id=?2 WHERE id=?1", params![id, native])
+            .map_err(|error| error.to_string())?;
+        tx.execute(
+            "INSERT INTO settings(key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            params![format!("antigravity_session_{id}"), native],
+        )
+        .map_err(|error| error.to_string())?;
+        tx.commit().map_err(|error| error.to_string())
+    }
+
     pub fn set_model(&self, id: &str, model: Option<&str>) -> Result<()> {
         self.0
             .lock()

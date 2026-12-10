@@ -123,7 +123,7 @@ pub fn model_source(config: &Value, agent: &str, connection_name: Option<&str>) 
         return json!({"providerId":"google","providerName":"Google","connectionName":"Google AI Ultra","planName":"Google AI Ultra","mark":"G"});
     }
     if agent == "gemini" && config["official"] == true {
-        return json!({"providerId":"google","providerName":"Google","connectionName":connection_name.unwrap_or("Google 官方账号"),"mark":"G"});
+        return json!({"providerId":"google","providerName":"Google","connectionName":"Antigravity 官方账号","mark":"G"});
     }
     if matches!(agent, "opencode" | "pi") && configured_base_url(config).is_none() {
         return json!({"providerId":"custom","providerName":"本机模型配置","connectionName":connection_name.unwrap_or("本机配置"),"mark":if agent=="pi"{"P"}else{"O"}});
@@ -798,7 +798,7 @@ fn validate_protocol(s: &Settings, previous: Option<&Profile>) -> Result<(), Str
         _ => false,
     };
     if !supported {
-        return Err("Claude Code 需要 Anthropic Messages；Codex 需要 OpenAI Responses；Gemini CLI 需要 Gemini API".into());
+        return Err("Claude Code 需要 Anthropic Messages；Codex 需要 OpenAI Responses；Antigravity CLI 需要 Gemini API".into());
     }
     if previous.is_some_and(|p| p.agent != s.agent) {
         return Err("编辑连接时不能更换 Agent，请新增连接".into());

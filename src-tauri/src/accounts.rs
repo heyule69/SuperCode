@@ -101,7 +101,7 @@ pub async fn list_provider_accounts(
         .store
         .profiles_for_display()?
         .into_iter()
-        .filter(|p| p.is_official() && p.account_id().is_some()
+        .filter(|p| p.agent != "gemini" && p.is_official() && p.account_id().is_some()
             && agent.as_deref().is_none_or(|agent| p.agent == agent))
     {
         let mut status = app
@@ -392,7 +392,7 @@ async fn read_official_status(
         return crate::official_models::status(app, account_id);
     }
     if agent == "gemini" {
-        return crate::native_agents::gemini_accounts::status(&app.state::<AppState>().data_dir, account_id);
+        return crate::native_agents::antigravity::status(app).await;
     }
     if agent != "claude" {
         return Err("不支持此 Agent 的账号".into());

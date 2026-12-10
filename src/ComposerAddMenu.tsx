@@ -1,5 +1,6 @@
+import { SearchField } from './SearchField';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, File, Folder, Image, Lightbulb, LoaderCircle, Paperclip, Plus, Puzzle, RefreshCw, Search, Sparkles, Target, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, File, Folder, Image, Lightbulb, LoaderCircle, Paperclip, Plus, Puzzle, RefreshCw, Sparkles, Target, X } from 'lucide-react';
 import { call, desktop } from './api';
 import { imagePath, type Attachment } from './attachments';
 import { composerCapabilities, pluginContainsPath } from './composerCapabilities';
@@ -142,9 +143,9 @@ export function AddMenu({ projectId, agent, permissionMode, attachments, busy, m
             <Lightbulb size={16}/><span>计划模式</span><small>{!planSupported ? '当前 Agent 可在权限中选择只读' : modeBusy ? '任务结束后可切换' : planning ? '退出规划，恢复执行权限' : '开启计划模式'}</small>{planning ? <Check className="add-selected" size={15}/> : null}
           </button>
         </div>
-        <div className="add-catalog-search"><Search size={14}/><input value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} aria-label="搜索插件与技能" placeholder="搜索插件与技能"/>
+        <SearchField className="add-catalog-search" compact value={search} onValueChange={setSearch} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} aria-label="搜索插件与技能" placeholder="搜索插件与技能">
           <button type="button" title="刷新插件与技能" aria-label="刷新插件与技能" disabled={!desktop || loading} onClick={() => setRevision(value => value + 1)}><RefreshCw size={13} className={loading ? 'spin' : ''}/></button>
-        </div>
+        </SearchField>
         <div className="add-capabilities" aria-busy={loading}>
           {loading ? <div className="add-menu-status" role="status"><LoaderCircle size={14} className="spin"/>读取插件与技能…</div> : <>
             <div className="add-section-label"><span>插件</span><small>{catalog.plugins.length}</small></div>

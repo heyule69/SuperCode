@@ -1,3 +1,5 @@
+@layer legacy, design;
+@layer legacy {
 /* Shared palettes for the desktop shell and its appearance previews. */
 :root {
   --ui-font:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Microsoft YaHei",Arial,sans-serif,"Apple Color Emoji","Segoe UI Emoji";
@@ -8,8 +10,6 @@
   --on-accent:var(--bg);
   --composer-bg:var(--surface);
   --window-bg:var(--bg);
-  --shadow:0 4px 24px #0000000a;
-  --border:var(--line);
   --frame-line:color-mix(in srgb,var(--line) 65%,transparent);
   --composer-line:color-mix(in srgb,var(--text) 8%,transparent);
 }
@@ -27,7 +27,7 @@
   --accent:#424a54;
   --accent-bg:#dce2e8;
   --hover:#e0e4e8;
-  --danger:#b43f36;
+  --danger:#9f352f;
   --chat-user-bg:#e3e6e9;
   --chat-link:#2868be;
   --diff-added:#168344;
@@ -77,7 +77,6 @@
 body, #root { background:var(--bg); }
 .composer { background:var(--composer-bg); box-shadow:none; }
 .context-panel { background:var(--sidebar); }
-:root .welcome-logo { background:var(--surface2); border-color:var(--line); color:var(--text); }
 .message-content { line-height:1.75; font-weight:400; }
 .message-content strong { font-weight:600; }
 .permission-chip.full-access { color:var(--full-access); }
@@ -87,3 +86,4 @@ body, #root { background:var(--bg); }
 .theme-preview.theme-system { background:linear-gradient(90deg,#f3f4f5 50%,#181818 50%); color:#8b9095; }
 .theme-preview.theme-system > span { background:#eceff2; border-color:#d8dce0; }
 :root .primary-button { color:var(--on-accent); }
+}

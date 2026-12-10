@@ -5,6 +5,7 @@ import type { Preferences } from './preferences';
 import type { NotificationStatus } from './notifications';
 import { SettingRow, SettingsGroup, SettingsSwitch } from './SettingsPage';
 import './notifications.css';
+import { SettingsFeedback } from './SettingsFeedback';
 
 const types = [
   { key: 'notifyComplete', title: '任务完成', description: '任务结束后，提醒你查看结果。', icon: CheckCheck },
@@ -49,7 +50,7 @@ export default function NotificationSettings({ prefs, setPrefs }: { prefs: Prefe
         <button type="button" className="quiet-button notification-settings-button" aria-label="打开系统通知设置" title={desktop ? '打开 Windows 的系统通知设置' : '请在桌面版中打开系统通知设置'} disabled={!desktop || openingSettings} onClick={() => void openSettings()}><ExternalLink size={14} />{openingSettings ? '正在打开…' : '打开系统通知设置'}</button>
         <button type="button" className="icon-button" title="刷新系统通知状态" aria-label="刷新系统通知状态" disabled={!desktop || checking} onClick={() => void refresh()}><RefreshCw size={14} className={checking ? 'spin' : ''} /></button>
       </div>
-      {settingsError ? <p className="notification-system-error" role="alert">{settingsError}</p> : null}
+      <SettingsFeedback error={settingsError} clear={() => setSettingsError('')}/>
     </div>
     <div className="notification-options">
       <SettingsGroup title="提醒方式">

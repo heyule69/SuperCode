@@ -1,5 +1,7 @@
+import { SearchField } from './SearchField';
+import { SettingsFeedback } from './SettingsFeedback';
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronDown, ChevronRight, FolderOpen, Globe, Plus, Puzzle, RefreshCw, Search, Server, X } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, FolderOpen, Globe, Plus, Puzzle, RefreshCw, Server, X } from 'lucide-react';
 import { call, desktop } from './api';
 import { AgentIcon } from './AgentIcon';
 import { loadLocalSkills } from './skills';
@@ -80,13 +82,12 @@ export default function ExtensionsSettings({ projectId, busy }: { projectId: str
       <button className="primary-button" disabled={disabled} onClick={() => { setAdding(!adding); setImporting(false); }} aria-expanded={adding}>添加<ChevronDown size={13}/></button>
     </div></div>
     {adding ? <div className="extensions-add" aria-label="添加扩展"><button onClick={() => { setImporting(true); setAdding(false); }}><Puzzle size={16}/>导入插件文件夹</button><button onClick={() => preset('custom')}><Server size={16}/>添加 MCP 服务</button><button onClick={() => preset('browser')}><Globe size={16}/>内置浏览器</button></div> : null}
-    {error ? <p className="cc-error" role="alert">{error}</p> : null}
-    {message ? <p className="provider-feedback" role="status"><Check size={14}/>{message}</p> : null}
+    <SettingsFeedback error={error} notice={message} clear={() => { setError(''); setMessage(''); }}/>
     {!desktop ? <p className="muted">桌面版会自动读取本机已安装的插件和 MCP 配置。</p> : null}
     <div className="extensions-toolbar"><div className="extensions-tabs" aria-label="扩展类型">
       <button className={tab === 'plugins' ? 'active' : ''} aria-pressed={tab === 'plugins'} onClick={() => { setTab('plugins'); setSearch(''); }}>插件 <span>{catalog.plugins.filter(p => p.installed).length}</span></button>
       <button className={tab === 'mcp' ? 'active' : ''} aria-pressed={tab === 'mcp'} onClick={() => { setTab('mcp'); setSearch(''); }}>MCP <span>{catalog.mcp.length + servers.length}</span></button>
-    </div><div className="extensions-search"><Search size={15}/><input aria-label="搜索插件和 MCP" placeholder={tab === 'plugins' ? '搜索插件' : '搜索 MCP'} value={search} onChange={e => setSearch(e.target.value)}/><button className="icon-button" aria-label="刷新扩展" disabled={working || !desktop} onClick={() => void run(() => reload())}><RefreshCw size={14}/></button></div></div>
+    </div><SearchField className="extensions-search" aria-label="搜索插件和 MCP" placeholder={tab === 'plugins' ? '搜索插件' : '搜索 MCP'} value={search} onValueChange={setSearch}><button type="button" className="icon-button" aria-label="刷新扩展" disabled={working || !desktop} onClick={() => void run(() => reload())}><RefreshCw size={14}/></button></SearchField></div>
     <div className="extensions-filters" aria-label="按 Agent 筛选">{[['all', '全部'], ['codex', 'Codex'], ['claude', 'Claude Code']].map(([id, name]) => <button key={id} className={agent === id ? 'active' : ''} aria-pressed={agent === id} onClick={() => setAgent(id)}>{id !== 'all' ? <AgentIcon agent={id}/> : null}{name}</button>)}</div>
     {importing ? <section className="extensions-editor"><div className="settings-section-heading"><h3>导入插件</h3><button className="icon-button" aria-label="关闭导入插件" onClick={() => setImporting(false)}><X size={15}/></button></div><p className="muted">选择包含 plugin.json 的文件夹，保留插件原有文件。</p><label>使用的 Agent<select value={importAgent} onChange={e => setImportAgent(e.target.value)}><option value="codex">Codex</option><option value="claude">Claude Code</option></select></label><button className="primary-button" disabled={disabled} onClick={() => void run(() => importPlugin())}><FolderOpen size={14}/>选择文件夹</button></section> : null}
     {editing ? <form className="extensions-editor" onSubmit={e => { e.preventDefault(); void run(async () => { const next = { ...editing, name: editing.name.trim(), args: parseToolArgs(argsText), url: editing.url?.trim() || null }; await saveTools([...servers.filter(s => s.id !== next.id), next]); setEditing(undefined); }); }}>

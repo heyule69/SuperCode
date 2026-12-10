@@ -330,6 +330,7 @@ impl Store {
             "DELETE FROM messages WHERE session_id=?1",
             "DELETE FROM usage_records WHERE session_id=?1",
             "DELETE FROM sidebar_items WHERE kind='session' AND id=?1",
+            "DELETE FROM settings WHERE key='antigravity_session_' || ?1",
             "DELETE FROM sessions WHERE id=?1",
         ] {
             tx.execute(sql, [id]).map_err(|e| e.to_string())?;
@@ -900,6 +901,8 @@ mod tests {
             .record_usage(&s, "t", json!({"turn":{"totalTokens":10}}))
             .unwrap();
         let other = store.create_session(&p.id, None).unwrap();
+        store.bind_antigravity_native(&s.id, "previous-native").unwrap();
+        store.bind_antigravity_native(&other.id, "retained-native").unwrap();
         {
             let conn = store.0.lock().unwrap();
             conn.execute("INSERT INTO followups(id,session_id,payload,status) VALUES('own',?1,'{}','paused'),('other',?2,'{}','queued')", params![s.id, other.id]).unwrap();
@@ -914,6 +917,8 @@ mod tests {
         assert!(store.messages(&s.id, None).unwrap().is_empty());
         assert!(store.sidebar().unwrap().sessions.is_empty());
         assert!(store.usage_records(Some(&s.id)).unwrap().is_empty());
+        assert!(store.antigravity_native(&s.id).unwrap().is_none());
+        assert_eq!(store.antigravity_native(&other.id).unwrap().as_deref(), Some("retained-native"));
         assert_eq!(store.projects().unwrap().len(), 1);
         let conn = store.0.lock().unwrap();
         assert_eq!(

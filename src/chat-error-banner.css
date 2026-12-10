@@ -1,3 +1,5 @@
+@layer legacy, design;
+@layer legacy {
 .magpie-offline-banner{align-items:flex-start;gap:10px}
 .magpie-offline-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:8px}
 .magpie-offline-action{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
@@ -5,3 +7,4 @@
 .magpie-open-status{color:var(--text)}
 .magpie-open-error{overflow-wrap:anywhere}
 .magpie-offline-banner>.icon-button{flex-shrink:0}
+}

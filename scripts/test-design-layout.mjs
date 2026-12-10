@@ -1,0 +1,187 @@
+// Run against an isolated local app server. PLAYWRIGHT_MODULE may point to a shared installed runtime.
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const dir = process.env.SUPERCODE_LAYOUT_OUTPUT || '.supercode/design-implementation';
+fs.mkdirSync(dir, { recursive: true });
+const baseUrl = process.env.SUPERCODE_TEST_URL || 'http://127.0.0.1:1420';
+const results = [];
+function fixture({ theme, draft, active }) {
+  localStorage.clear();
+  localStorage.setItem('supercode.theme', theme);
+  localStorage.setItem('supercode.preferences', JSON.stringify({ theme, defaultAgent: 'codex', autoTranslateReplies: false, animations: true, uiSize: 13, chatSize: 14 }));
+  localStorage.setItem('supercode.context', 'true');
+  localStorage.setItem('supercode.panel-widths.content', JSON.stringify({ left: 288, right: 520 }));
+  if (active) { localStorage.setItem('supercode.session', 'fixture-chat'); localStorage.setItem('supercode.project', 'p'); }
+  const profile = { id: 'test:codex', agent: 'codex', name: '隔离模型目录', model: 'test-model', hasCredential: true, current: true, providerId: 'custom', models: ['test-model', 'test-model-2'] };
+  const source = { providerId: 'custom', providerName: '隔离供应商', mark: 'T', available: true };
+  const models = Array.from({ length: 16 }, (_, index) => ({ id: `test-model${index || ''}`, model: index ? `test-model-${index + 1}` : 'test-model', displayName: `模型 ${index + 1}`, isDefault: !index, supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'].map(reasoningEffort => ({ reasoningEffort, description: '' })) }));
+  let seq = 0;
+  const callbacks = new Map(), events = new Map();
+  window.__emit = (name, payload) => { for (const [id, key] of events) if (key === name) callbacks.get(id)?.({ event: name, id, payload }); };
+  window.__calls = [];
+  window.isTauri = true;
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+  window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+    transformCallback: callback => { const id = ++seq; callbacks.set(id, callback); return id; },
+    unregisterCallback: id => callbacks.delete(id),
+    convertFileSrc: () => '',
+    invoke: async (command, args = {}) => {
+      window.__calls.push([command, args]);
+      if (command === 'plugin:event|listen') { events.set(args.handler, args.event); return args.handler; }
+      if (command === 'plugin:event|unlisten') { events.delete(args.eventId); return; }
+      if (command.startsWith('plugin:')) return false;
+      if (command === 'bootstrap') return { projects: [{ id: 'p', name: '隔离项目', path: 'D:/fixture' }], sessions: active ? [{ id: 'fixture-chat', projectId: 'p', title: '设计回归样例', agent: 'codex', model: 'test-model', connectionId: profile.id, status: 'idle', nativeId: null, turnId: null, updatedAt: 1 }] : [], profiles: [profile], officialAgents: [], agents: ['codex','claude'].map(id => ({ id, name: id === 'codex' ? 'Codex' : 'Claude Code', installed: true, connected: true, path: '' })), codexPath: null, loadMcp: false, sidebar: { projects: {}, sessions: {}, sections: [] } };
+      if (command === 'get_model_source') return source;
+      if (command === 'get_linkage_state') return { configuration: null, worker: null, messages: [], active: false };
+      if (command === 'list_models') return { data: models, source };
+      if (command === 'list_messages') return active ? [
+        { id: 'question', seq: 1, sessionId: 'fixture-chat', role: 'user', kind: 'userMessage', text: '检查设计实现', data: null },
+        { id: 'reply', seq: 2, sessionId: 'fixture-chat', role: 'assistant', kind: 'agentMessage', text: '# 实现结果\n\n保留原有主题与底部输入框。\n\n## 验证\n\n- 菜单按聊天列定位\n- 设置往返保留草稿', data: { phase: 'final_answer' } },
+        { id: 'run', seq: 3, sessionId: 'fixture-chat', role: 'activity', kind: 'runMarker', text: '', data: { status: 'completed' } },
+      ] : [];
+      if (['pending_requests','list_provider_accounts','list_followups','resolve_artifact_references'].includes(command)) return [];
+      if (command === 'get_usage') return { records: [] };
+      if (command === 'followup_capabilities') return {};
+      if (command === 'workspace_changes') return { files: [], diff: '', branch: '', isGit: false };
+      if (command === 'list_workspace_directory') return { entries: [], truncated: false };
+      if (command === 'list_local_skills') return { skills: [] };
+      if (command === 'list_extensions') return { plugins: [], mcp: [], warnings: [] };
+      if (command === 'get_app_version') return '0.2.30';
+      if (command === 'app_update_status') return { currentVersion: '0.2.30', latestVersion: null, phase: 'current', notes: '', automatic: false, progress: 0 };
+      if (command === 'storage_summary') return { categories: [], pendingRestore: false };
+      if (command === 'runtime_info') return { running: false, shellBytes: 0, agentBytes: 0, requests: [], idleReleaseSeconds: 300 };
+      if (command === 'read_frontend_settings') return null;
+      return null;
+    },
+  };
+  window.__draft = draft;
+}
+async function metrics(page) {
+  return page.locator('.workspace').evaluate(element => {
+    const input = element.querySelector('textarea[aria-label="消息"]');
+    const rect = input.getBoundingClientRect(), composer = element.querySelector('.composer-area').getBoundingClientRect();
+    const ancestors = []; let parent = input.parentElement;
+    while (parent) { ancestors.push({ name: parent.className, x: parent.scrollLeft, y: parent.scrollTop, width: parent.clientWidth, scrollWidth: parent.scrollWidth }); parent = parent.parentElement; }
+    return { input: rect.toJSON(), composer: composer.toJSON(), ancestors, host: element.getBoundingClientRect().toJSON(), surface: element.closest('.conversation-surface').getBoundingClientRect().toJSON() };
+  });
+}
+async function watchFrames(page) {
+  await page.evaluate(() => {
+    window.__layoutFrames = [];
+    const until = performance.now() + 300;
+    function sample() {
+      const input = document.querySelector('.workspace textarea[aria-label="消息"]');
+      if (input?.getClientRects().length) {
+        const box = input.getBoundingClientRect();
+        const host = input.closest('.workspace');
+        window.__layoutFrames.push({ x: box.x, y: box.y, width: box.width, height: box.height, scrollLeft: host.scrollLeft, widthOverflow: host.scrollWidth - host.clientWidth });
+      }
+      if (performance.now() < until) requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  });
+}
+async function verifySearchField(input, height) {
+  const field = input.locator("..");
+  const before = await field.boundingBox();
+  await input.focus();
+  const state = await input.evaluate(element => {
+    const frame = element.parentElement;
+    const outer = getComputedStyle(frame), inner = getComputedStyle(element);
+    return { height: frame.clientHeight + 2, outer: outer.borderTopWidth, border: inner.borderTopWidth,
+      outline: inner.outlineStyle, innerShadow: inner.boxShadow };
+  });
+  assert.deepEqual(state, { height, outer: "1px", border: "0px", outline: "none", innerShadow: "none" });
+  const geometry = await input.boundingBox();
+  await input.fill("查询示例");
+  const clear = field.getByRole("button", { name: "清空搜索", exact: true });
+  assert.equal(await clear.isEnabled(), true);
+  const afterTyping = await input.boundingBox();
+  for (const key of ["x", "width", "height"]) assert.equal(afterTyping[key], geometry[key], "showing clear must preserve horizontal layout and height");
+  await clear.click();
+  assert.equal(await input.inputValue(), "");
+  assert.equal(await input.evaluate(element => document.activeElement === element), true);
+  assert.deepEqual(await field.boundingBox(), before);
+}
+function stable(before, after, name) {
+  for (const key of ['x','y','width','height']) assert(Math.abs(before.input[key] - after.input[key]) < 1, `${name}: input ${key} ${before.input[key]} -> ${after.input[key]}`);
+  assert(after.ancestors.every((value,index) => value.x === 0 && value.y === before.ancestors[index]?.y && (!/^(workspace|app|chat-scroll)( |$)/.test(value.name) || value.scrollWidth <= value.width + 1)), `${name}: ancestor overflow ${JSON.stringify(after.ancestors)}`);
+}
+(async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    for (const theme of ['light','dark','graphite','sand']) for (const active of [false, true]) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 960 } });
+      await context.addInitScript(fixture, { theme, draft: '', active });
+      const page = await context.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));
+      await page.goto(baseUrl);
+      try { await page.locator(active ? '.messages' : '.new-chat-welcome').waitFor({ timeout: 10000 }); }
+      catch (error) {
+        console.error(JSON.stringify(await page.evaluate(() => ({ calls: window.__calls.filter(([name]) => name === 'report_frontend_error'), text: document.body.innerText.slice(0, 1500) }))));
+        await page.screenshot({ path: `${dir}/layout-failure.png` }); throw error;
+      }
+      const textarea = page.getByRole('textbox', { name: '消息', exact: true });
+      await textarea.waitFor(); await page.waitForTimeout(400);
+      for (const draft of ['', '这是用于检查输入框高度和菜单定位的长草稿。'.repeat(100)]) {
+        await textarea.fill(draft); await page.waitForTimeout(80);
+        const base = await metrics(page);
+        assert(Math.abs(base.host.bottom - base.surface.bottom) < 1 && base.host.bottom > 930, `${theme}: workspace must fill the window height`);
+        assert(base.host.bottom - base.composer.bottom < 2, `${theme}: composer must stay at bottom`);
+        if (!draft) assert.equal(Math.round(base.input.height), 48);
+        for (let repeat = 0; repeat < 2; repeat++) {
+          await watchFrames(page);
+          await page.locator('.model-chip').click();
+          await page.getByRole('textbox', { name: '搜索模型菜单' }).waitFor();
+          assert(await page.locator('.model-option').count() > 0, 'requires configured model catalog');
+          if (repeat === 0) await verifySearchField(page.getByRole('textbox', { name: '搜索模型菜单' }), 32);
+          await page.waitForTimeout(50);
+          const popup = await page.locator('.model-popover').boundingBox();
+          const host = (await metrics(page)).host;
+          assert(popup.x >= host.left + 11 && popup.x + popup.width <= host.right - 11 && popup.y >= 0, `${theme}: model bounds`);
+          stable(base, await metrics(page), `${theme} model ${repeat}`);
+          await page.waitForTimeout(300);
+          const frames = await page.evaluate(() => window.__layoutFrames);
+          assert(frames.length > 1);
+          for (const frame of frames) {
+            for (const key of ['x','y','width','height']) assert(Math.abs(frame[key] - base.input[key]) < 1, `${theme} ${key} shifted during model entry`);
+            assert.equal(frame.scrollLeft, 0); assert(frame.widthOverflow <= 1);
+          }
+          await page.keyboard.press('Escape');
+          stable(base, await metrics(page), `${theme} model close`);
+          for (const [trigger, popupClass] of [['.agent-chip','.agent-popover'],['.permission-chip','.permission-popover'],['[aria-label="添加附件"]','.add-popover']]) {
+            await page.locator(trigger).first().click();
+            await page.locator(popupClass).waitFor();
+            const box = await page.locator(popupClass).boundingBox();
+            assert(box.x >= base.host.left + 11 && box.x + box.width <= base.host.right - 11, `${theme} ${popupClass}: column bounds`);
+            stable(base, await metrics(page), `${theme} ${popupClass}`);
+            await page.keyboard.press('Escape');
+          }
+          await page.getByRole('button', { name: '设置', exact: true }).click();
+          await page.getByRole('main', { name: '设置', exact: true }).waitFor();
+          if (repeat === 0 && !draft) {
+            await verifySearchField(page.getByRole('textbox', { name: '搜索设置' }), 32);
+            await page.getByRole('button', { name: '模型供应商', exact: true }).click();
+            await verifySearchField(page.getByRole('textbox', { name: '搜索模型连接' }), 36);
+            if (!active) await page.screenshot({ path: dir + '/suppliers-' + theme + '.png', animations: 'disabled' });
+          }
+          await page.getByRole('button', { name: '外观', exact: true }).click();
+          await page.getByRole('button', { name: '聊天', exact: true }).click();
+          await textarea.waitFor(); await page.waitForTimeout(50);
+          assert.equal(await textarea.inputValue(), draft);
+          stable(base, await metrics(page), `${theme} settings ${repeat}`);
+        }
+        await page.locator('[title="运行日志"]').click(); stable(base, await metrics(page), `${theme} logs open`);
+        await page.locator('[title="关闭日志"]').click(); stable(base, await metrics(page), `${theme} logs close`);
+        results.push({ theme, active, longDraft: !!draft, base, after: await metrics(page) });
+      }
+      await textarea.fill('');
+      await page.screenshot({ path: `${dir}/${active ? 'conversation' : 'welcome'}-${theme}.png`, animations: 'disabled' });
+      assert.deepEqual(errors, [], `${theme} page errors`);
+      await context.close();
+    }
+    fs.writeFileSync(`${dir}/layout-results.json`, JSON.stringify(results, null, 2), 'utf8');
+    console.log(JSON.stringify({ checks: results.length, themes: 4, conversations: 'new and existing', menus: 'model, Agent, permission and add; first and repeated with catalog', drafts: 'empty and long', settings: 'first and repeated', logs: 'no reflow', screenshots: dir }));
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

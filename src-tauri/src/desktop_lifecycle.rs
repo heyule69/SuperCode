@@ -464,6 +464,7 @@ fn exit_reserved(app: AppHandle) {
         tokio::time::sleep(Duration::from_millis(350)).await;
         let state = app.state::<AppState>();
         let shutdown = async {
+            app.state::<crate::native_agents::google_plan::login::LoginTasks>().cancel_all();
             let logins = app.state::<crate::official_accounts::Logins>();
             tokio::join!(
                 state.runtime.shutdown(),

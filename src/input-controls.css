@@ -1,0 +1,236 @@
+@layer legacy, design, input-controls;
+@layer input-controls {
+  :root {
+    --field-bg: #fff;
+    --field-edge: #798592;
+    --field-hover: #566677;
+    --field-focus: #2b61a6;
+    --field-disabled: #edf0f3;
+    --field-height: 36px;
+    --field-compact-height: 32px;
+  }
+  :root[data-theme=dark] {
+    --field-bg: #1d1f22;
+    --field-edge: #66717d;
+    --field-hover: #8994a0;
+    --field-focus: #93bdf5;
+    --field-disabled: #282b2e;
+  }
+  :root[data-theme=graphite] {
+    --field-bg: #202730;
+    --field-edge: #718092;
+    --field-hover: #96a4b8;
+    --field-focus: #a4c1ef;
+    --field-disabled: #2a333f;
+  }
+  :root[data-theme=sand] {
+    --field-bg: #fffcf6;
+    --field-edge: #8f816e;
+    --field-hover: #71614e;
+    --field-focus: #805738;
+    --field-disabled: #f0ebe2;
+  }
+  :root[style*="--accent:"] { --field-focus: var(--accent); }
+  :root[style*="--bg:"] {
+    --field-bg: color-mix(in srgb, var(--bg) 93%, var(--text));
+    --field-disabled: color-mix(in srgb, var(--bg) 88%, var(--text));
+    --field-edge: color-mix(in srgb, var(--bg) 52%, var(--text));
+    --field-hover: color-mix(in srgb, var(--bg) 34%, var(--text));
+  }
+
+  /* Only the outer field owns the border and focus indicator. */
+  :where(input:not([type]), input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]), textarea, select,
+    .input-shell, .composer) {
+    min-width: 0;
+    border: 1px solid var(--field-edge);
+    border-radius: var(--r-md);
+    background: var(--field-bg);
+    color: var(--text);
+    box-shadow: none;
+    outline: none;
+    transition: border-color var(--dur-1), box-shadow var(--dur-1);
+  }
+  :where(input:not([type]), input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]), select) {
+    height: var(--field-height);
+    min-height: var(--field-height);
+    padding: 0 10px;
+    font-size: var(--ui-size);
+    line-height: normal;
+  }
+  :where(.select-control select, .meter-select select) { padding-right: 28px; }
+  .meter-select select { height: var(--field-compact-height); min-height: var(--field-compact-height); }
+  :where(textarea) {
+    padding: 8px 10px;
+    font-size: var(--ui-size);
+  }
+  :where(input, textarea) { caret-color: var(--field-focus); }
+  :where(input,textarea)::placeholder { color: var(--muted); opacity: 1; }
+  :where(input:not([type]), input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]), textarea, select):hover:not(:focus,:disabled,[readonly],[aria-invalid=true]),
+  :where(.input-shell,.composer):hover:not(:has(> :is(input,textarea):is(:focus,:disabled,[readonly],[aria-invalid=true]))) {
+    border-color: var(--field-hover);
+  }
+  :where(input:not([type]), input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]), textarea, select):focus,
+  .input-shell:has(> :is(input,textarea):focus),
+  .composer:has(.composer-input > textarea:focus) {
+    border-color: var(--field-focus);
+  }
+  :where(input:not([type]), input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]), textarea, select):focus-visible,
+  .input-shell:has(> :is(input,textarea):focus-visible),
+  .composer:has(.composer-input > textarea:focus-visible) {
+    box-shadow: inset 0 0 0 1px var(--field-focus);
+  }
+  :where(input:not([type]), input:is([type=text],[type=search],[type=email],[type=tel],[type=url],[type=password],[type=number]), textarea, select):disabled,
+  .input-shell:has(> :is(input,textarea):disabled) {
+    border-color: var(--line);
+    background: var(--field-disabled);
+    color: var(--muted);
+    opacity: 1;
+  }
+  input[readonly], textarea[readonly],
+  .input-shell:has(> input[readonly]) {
+    background: var(--field-disabled);
+  }
+  :where(input,textarea,select)[aria-invalid=true],
+  .input-shell:has(> [aria-invalid=true]) {
+    border-color: var(--danger);
+  }
+  :where(input,textarea,select)[aria-invalid=true]:focus-visible,
+  .input-shell:has(> [aria-invalid=true]:focus-visible) {
+    box-shadow: inset 0 0 0 1px var(--danger);
+  }
+
+  .input-shell:not(.input-shell-multiline) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--field-height);
+    min-height: var(--field-height);
+    padding: 0 6px 0 10px;
+  }
+  .input-shell > svg {
+    flex: none;
+    color: var(--muted);
+  }
+  .search-control-icon { pointer-events: none; }
+  .search-control.is-compact, .input-shell.browser-address {
+    height: var(--field-compact-height);
+    min-height: var(--field-compact-height);
+  }
+  .browser-address { flex: 1; }
+  .input-shell > input:not([type=color]),
+  .input-shell-multiline > textarea,
+  .composer .composer-input > textarea {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+  }
+  .input-shell > input:not([type=color]) {
+    height: 100%;
+    min-height: 0;
+  }
+  .browser-address > input, .credential-input > input, .theme-color-field > input[type=text] {
+    font-family: var(--code-font);
+    font-size: var(--fs-caption);
+  }
+  .input-shell > input:disabled {
+    color: var(--muted);
+    -webkit-text-fill-color: var(--muted);
+  }
+  .theme-color-field > input[type=color] { width: 24px; height: 24px; border-radius: 5px; outline: none; }
+  .theme-color-field > input[type=color]::-webkit-color-swatch { border-radius: 4px; }
+  :where(.search-control,.browser-address,.credential-input) > .icon-button {
+    flex: none;
+    min-width: 0;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 5px;
+    color: var(--muted);
+  }
+  .search-control-clear[data-empty] { visibility: hidden; }
+  .credential-input > button {
+    position: static;
+    transform: none;
+    flex: none;
+    white-space: nowrap;
+  }
+  .input-shell-multiline { min-height: var(--field-height); padding: 4px 8px; }
+  .provider-url-field { margin-bottom: 12px; }
+  .input-shell-multiline > textarea { min-height: 26px; }
+
+  .composer { border-radius: var(--r-lg); }
+  .composer .composer-input > textarea {
+    flex-basis: 100%;
+    min-height: 48px;
+    max-height: 152px;
+    padding: 0;
+    font-size: var(--chat-size);
+  }
+  :where(.composer-area,.side-chat > footer).has-question .composer .composer-input > textarea,
+  .side-chat > footer.has-question .composer-input > textarea {
+    min-height: 28px;
+    max-height: 96px;
+  }
+
+  input:is([type=checkbox],[type=radio],[type=range]) { accent-color: var(--field-focus); }
+  input:is([type=checkbox],[type=radio],[type=range]):focus-visible {
+    outline: 2px solid var(--field-focus);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  input[type=checkbox][role=switch] {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 32px;
+    height: 18px;
+    min-height: 18px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--field-edge);
+    border-radius: var(--r-pill);
+    background: var(--field-bg);
+  }
+  input[type=checkbox][role=switch]::after { content: none; }
+  input[type=checkbox][role=switch]::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 10px;
+    height: 10px;
+    margin: 0;
+    border-radius: 50%;
+    background: var(--muted);
+    box-shadow: none;
+    pointer-events: none;
+    transition: transform var(--dur-1);
+  }
+  input[type=checkbox][role=switch]:checked { border-color: var(--field-focus); background: var(--field-focus); }
+  input[type=checkbox][role=switch]:checked::before {
+    transform: translateX(14px);
+    background: var(--field-bg);
+  }
+  .reasoning-slider-card:not(.is-ultra) { --reasoning-fill: var(--field-focus); --reasoning-accent: var(--field-focus); }
+  .reasoning-slider-track input:focus-visible { outline-color: var(--field-focus); }
+
+  @media (forced-colors: active) {
+    :where(input:not([type]),input:is([type=text],[type=search],[type=password],[type=number],[type=url]),textarea,select):focus-visible,
+    .input-shell:has(> :is(input,textarea):focus-visible),
+    .composer:has(.composer-input > textarea:focus-visible) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+    .input-shell > :is(input,textarea):focus-visible,
+    .composer .composer-input > textarea:focus-visible { outline: none; }
+    input[type=checkbox][role=switch] { appearance: auto; }
+    input[type=checkbox][role=switch]::before { content: none; }
+  }
+}

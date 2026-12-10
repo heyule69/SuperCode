@@ -25,9 +25,10 @@ function resize(textarea: HTMLTextAreaElement | null, minHeight: number) {
 }
 
 /** Both chat surfaces grow with the draft, then scroll at their CSS height limit. */
-export const ComposerTextarea = forwardRef<HTMLTextAreaElement, ComponentProps<'textarea'> & { minHeight?: number }>(function ComposerTextarea({ minHeight = 0, ...props }, forwardedRef) {
+export const ComposerTextarea = forwardRef<HTMLTextAreaElement, ComponentProps<'textarea'> & { minHeight?: number }>(function ComposerTextarea({ minHeight = 0, autoFocus, ...props }, forwardedRef) {
   const element = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(forwardedRef, () => element.current!, []);
+  useLayoutEffect(() => { if (autoFocus) element.current?.focus({ preventScroll: true }); }, [autoFocus]);
   useLayoutEffect(() => { resize(element.current, minHeight); }, [props.value, props.rows, minHeight]);
   useLayoutEffect(() => {
     const textarea = element.current;

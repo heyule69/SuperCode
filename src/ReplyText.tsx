@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { desktop } from './api';
 import { MediaContext } from './Media';
 import { CopyButton } from './CopyButton';
@@ -6,7 +6,7 @@ import { maskTranslation, restoreTranslation, translationParts } from './replyTr
 import { translationQueue, type TranslationState } from './translationQueue';
 import './reply-translation.css';
 
-const Markdown = lazy(() => import('./Markdown'));
+import { LazyMarkdown as Markdown, MarkdownLoading } from './LazyMarkdown';
 export const ReplyTranslationContext = createContext(false);
 const visibilityListeners = new Set<() => void>();
 const notifyVisibility = () => { for (const listener of visibilityListeners) listener(); };
@@ -71,7 +71,7 @@ export function ReplyText({ text, streaming = false, openFile, renderText }: { t
   const displayed = enabled && hasTranslation && !original ? translated : text;
 
   return <div className="reply-text" ref={element}>
-    {renderText ? renderText(displayed) : <Suspense fallback={<div className="message-text">{displayed}</div>}><Markdown text={displayed} openFile={openFile} streaming={streaming && (!hasTranslation || original)} /></Suspense>}
+    {renderText ? renderText(displayed) : <Suspense fallback={<MarkdownLoading text={displayed}/>}><Markdown text={displayed} openFile={openFile} streaming={streaming && (!hasTranslation || original)} /></Suspense>}
     {enabled && parts.some(part => part.translate) ? <div className="reply-translation" aria-label="回复翻译">
       <span role="status">{original ? '原文' : failures.length ? '翻译暂不可用，已保留原文' : pending ? '正在译成中文…' : '中文译文'}</span>
       {hasTranslation ? <button type="button" className="text-button" aria-pressed={original} onClick={() => setOriginalScope(original ? null : scope)}>{original ? '显示中文' : '显示原文'}</button> : null}

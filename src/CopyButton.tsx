@@ -12,8 +12,8 @@ export function CopyButton({ text, label, iconOnly = false, className = '' }: { 
     catch { if (mounted.current) setStatus('failed'); }
     if (mounted.current) { clearTimeout(timer.current); timer.current = setTimeout(() => setStatus('idle'), 2000); }
   }
-  return <button type="button" className={`${iconOnly ? 'icon-button' : 'text-button'} ${className} ${status === 'failed' ? 'copy-failed' : ''}`} title={feedback} aria-label={feedback} onClick={() => void copy()}>
-    {status === 'copied' ? <Check size={13} /> : status === 'failed' ? <X size={13} /> : <Copy size={13} />}
+  return <button type="button" className={[iconOnly ? 'icon-button' : 'text-button', className, status === 'failed' ? 'copy-failed' : ''].filter(Boolean).join(' ')} title={feedback} aria-label={feedback} onClick={() => void copy()}>
+    <span className="copy-icon" key={status} aria-hidden="true">{status === 'copied' ? <Check size={13} /> : status === 'failed' ? <X size={13} /> : <Copy size={13} />}</span>
     {iconOnly ? <span className="sr-only" role="status">{status === 'idle' ? '' : feedback}</span> : <span role="status">{status === 'failed' ? '复制失败' : feedback}</span>}
   </button>;
 }

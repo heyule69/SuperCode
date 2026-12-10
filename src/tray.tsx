@@ -8,6 +8,7 @@ import { applyPreferences, loadPreferences } from './preferences';
 import { watchWindowTheme } from './windowTheme';
 import './themes.css';
 import './tray.css';
+import './design-system.css';
 
 function TrayApp() {
   const [data, setData] = useState<TraySnapshot>();

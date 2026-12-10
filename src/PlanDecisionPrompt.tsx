@@ -27,7 +27,7 @@ export function PlanDecisionPrompt({ feedback, setFeedback, busy, submitted, err
     </button>
     {error ? <p className="plan-request-error" role="alert">{error}</p> : null}
     <div className="plan-decision-reply">
-      <label className="plan-request-feedback"><Pencil size={15} aria-hidden="true"/><textarea ref={input} rows={1} value={feedback} maxLength={4000} aria-label="计划修改意见" placeholder="否，并说明需要如何调整" disabled={disabled} onChange={event => setFeedback(event.target.value)} onKeyDown={event => {
+      <label className="input-shell input-shell-multiline plan-request-feedback"><Pencil size={15} aria-hidden="true"/><textarea ref={input} rows={1} value={feedback} maxLength={4000} aria-label="计划修改意见" placeholder="否，并说明需要如何调整" disabled={disabled} onChange={event => setFeedback(event.target.value)} onKeyDown={event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !event.repeat && feedback.trim()) { event.preventDefault(); submit('revise'); }
       }}/></label>
       <button type="button" className="plan-request-revise" disabled={disabled} onClick={() => submit('revise')}>{feedback.trim() ? '发送' : '跳过'}</button>

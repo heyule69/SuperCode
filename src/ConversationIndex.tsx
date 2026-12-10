@@ -23,6 +23,20 @@ export function indexedTurns(turns: ConversationTurn[], cache?: WeakMap<Conversa
 
 type ScrollViewport = { top: number; height: number; scrollTop: number; scrollHeight: number };
 
+// Keep a readable target size regardless of conversation length, retaining the
+// first, last and currently read/previewed turns in the sampled navigation.
+export function conversationMarkers(count: number, capacity: number, current = 0) {
+  const size = Math.max(2, Math.floor(capacity));
+  if (count <= size) return Array.from({ length: count }, (_, index) => index);
+  const markers = Array.from({ length: size }, (_, index) => Math.round(index * (count - 1) / (size - 1)));
+  if (current > 0 && current < count - 1 && !markers.includes(current)) {
+    let nearest = 1;
+    for (let index = 2; index < markers.length - 1; index++) if (Math.abs(markers[index] - current) < Math.abs(markers[nearest] - current)) nearest = index;
+    if (markers.length > 2) markers[nearest] = current;
+  }
+  return markers.sort((a, b) => a - b);
+}
+
 export function visibleTurnIndex(positions: number[], viewport: ScrollViewport) {
   const first = positions.findIndex(Number.isFinite);
   if (first === -1 || viewport.height <= 0) return -1;
@@ -57,7 +71,7 @@ export function ConversationIndex({ turns }: { turns: ConversationTurn[] }) {
       frame = 0;
       const rect = host.getBoundingClientRect();
       if (!rect.height) return;
-      const height = Math.min(items.length * 14, Math.max(42, rect.height - 80));
+      const height = Math.min(items.length * 28, 18 * 28, Math.max(56, rect.height - 80));
       const bounds = { left: rect.left + 8, top: rect.top + (rect.height - height) / 2, height, width: Math.max(160, Math.min(340, rect.width - 52)) };
       setBounds(previous => previous.left === bounds.left && previous.top === bounds.top && previous.height === bounds.height && previous.width === bounds.width ? previous : bounds);
       const index = visibleTurnIndex(turnNodes.map(node => node?.getBoundingClientRect().top ?? Infinity), { top: rect.top, height: host.clientHeight, scrollTop: host.scrollTop, scrollHeight: host.scrollHeight });
@@ -84,6 +98,7 @@ export function ConversationIndex({ turns }: { turns: ConversationTurn[] }) {
     navigation.current = scrollToConversationTurn(host, node, document.documentElement.dataset.motion === 'off' || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
   }
   if (!items.length) return null;
+  const markers = conversationMarkers(items.length, Math.max(2, Math.floor((bounds.height || 504) / 28)), preview ?? items.findIndex(item => item.id === active));
   return <div ref={layer.root} className="conversation-index" style={{ left: bounds.left, top: bounds.top, height: bounds.height || items.length * 14 }}>
     <nav aria-label="对话轮次" onKeyDown={event => {
       if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
@@ -91,11 +106,11 @@ export function ConversationIndex({ turns }: { turns: ConversationTurn[] }) {
       const buttons = [...(layer.root.current?.querySelectorAll<HTMLButtonElement>('nav button') ?? [])];
       const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
       buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : event.key === 'ArrowDown' ? (index + 1) % buttons.length : (index <= 0 ? buttons.length : index) - 1]?.focus();
-    }}>{items.map((item, index) => <button key={item.id} type="button" aria-label={`查看第 ${index + 1} 轮对话`} aria-current={active === item.id ? 'true' : undefined} aria-expanded={preview === index} onFocus={() => setPreview(index)} onMouseEnter={() => setPreview(index)} onClick={() => jump(index)}><span aria-hidden="true" /></button>)}</nav>
-    {target ? <section className="conversation-peek" role="dialog" aria-label={`第 ${preview! + 1} 轮预览`} style={{ width: bounds.width, top: Math.max(0, Math.min(preview! * 14 - 35, bounds.height - 160)) }}>
+    }}>{markers.map(index => <button key={items[index].id} type="button" aria-label={`查看第 ${index + 1} 轮对话`} aria-current={active === items[index].id ? 'true' : undefined} aria-expanded={preview === index} onFocus={() => setPreview(index)} onMouseEnter={() => setPreview(index)} onClick={() => jump(index)}><span aria-hidden="true" /></button>)}</nav>
+    {target ? <section className="conversation-peek" role="dialog" aria-label={`第 ${preview! + 1} 轮预览`} style={{ width: bounds.width, top: Math.max(0, Math.min(Math.max(0, markers.indexOf(preview!)) * 28 - 35, bounds.height - 160)) }}>
       <div className="conversation-peek-heading"><strong>{target.question}</strong><button type="button" className="icon-button" aria-label="关闭轮次预览" onClick={() => { setPreview(null); layer.root.current?.querySelectorAll<HTMLButtonElement>('nav button')[preview!]?.blur(); }}><X size={13}/></button></div>
       {target.reply ? <p>{target.reply}</p> : <p>尚无回复</p>}
-      <div className="conversation-peek-footer">{target.command ? <span><SquareTerminal size={13}/>运行了命令</span> : <span>第 {preview! + 1} 轮</span>}<button type="button" onClick={() => jump(preview!)}><CornerDownRight size={13}/>定位到本轮</button></div>
+      <div className="conversation-peek-footer"><span>第 {preview! + 1} 轮{target.command ? <SquareTerminal size={13}/> : null}</span><button type="button" disabled={preview === 0} onClick={() => setPreview(value => value! - 1)}>上一轮</button><button type="button" disabled={preview === items.length - 1} onClick={() => setPreview(value => value! + 1)}>下一轮</button><button type="button" onClick={() => jump(preview!)}><CornerDownRight size={13}/>定位</button></div>
     </section> : null}
   </div>;
 }

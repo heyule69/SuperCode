@@ -181,6 +181,7 @@ pub async fn start_official_account_login(
     name: String,
     app: AppHandle,
 ) -> Result<Value, String> {
+    if agent == "gemini" { return Err("请从 Antigravity 的「使用 Google 登录」入口登录。".into()); }
     let name = name.trim();
     if name.is_empty() || name.len() > 100 || name.chars().any(char::is_control) {
         return Err("请填写账号名称，长度不超过 100 个 UTF-8 字节".into());

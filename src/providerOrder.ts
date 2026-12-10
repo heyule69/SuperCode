@@ -2,7 +2,7 @@ import type { AgentProfile, ModelSource } from './types';
 import { googlePlanAgent, officialProvider } from './providerCapabilities';
 
 export type ConnectionOrder = Record<string, string[]>;
-export const providerAgents = [{ id: 'claude', name: 'Claude Code' }, { id: 'codex', name: 'Codex' }, { id: 'opencode', name: 'OpenCode' }, { id: 'pi', name: 'Pi' }, { id: 'gemini', name: 'Gemini CLI' }];
+export const providerAgents = [{ id: 'claude', name: 'Claude Code' }, { id: 'codex', name: 'Codex' }, { id: 'opencode', name: 'OpenCode' }, { id: 'pi', name: 'Pi' }, { id: 'gemini', name: 'Antigravity CLI' }];
 
 export function connectionIds(agent: string, profiles: AgentProfile[], officialAgents: string[], order?: ConnectionOrder): string[] {
   const saved = order?.[agent];
@@ -17,7 +17,7 @@ export function connectionIds(agent: string, profiles: AgentProfile[], officialA
 
 export function nativeConnectionSource(agent: string, id: string): ModelSource {
   if (id === '@official' && googlePlanAgent(agent)) return { providerId: 'google', providerName: 'Google', connectionName: 'Google AI Ultra', planName: 'Google AI Ultra', mark: 'G' };
-  if (id === '@official' && agent === 'gemini') return { providerId: 'google', providerName: 'Google', connectionName: 'Google 官方账号', mark: 'G' };
+  if (id === '@official' && agent === 'gemini') return { providerId: 'google', providerName: 'Google', connectionName: 'Antigravity 官方账号', mark: 'G' };
   return id === '@official'
     ? { providerId: agent === 'claude' ? 'anthropic' : 'openai', providerName: agent === 'claude' ? 'Anthropic' : 'OpenAI', connectionName: agent === 'claude' ? 'Claude 官方账号' : 'ChatGPT 官方账号', mark: agent === 'claude' ? 'A' : 'O' }
     : { providerId: 'custom', providerName: '本机 CLI 配置', connectionName: '本机 CLI 配置', mark: '本' };

@@ -128,7 +128,7 @@ it('opens chat actions by right click or keyboard, restores focus, and keeps act
   const waitingChat = host.querySelector<HTMLButtonElement>('.session-row[title="项目会话"]')!;
   expect(waitingChat.querySelector('.session-input-badge')?.textContent).toBe('需要用户输入');
   expect(waitingChat.querySelector('.waiting-badge')).toBeNull();
-  expect(waitingChat.querySelector('[aria-label="等待确认"]')).not.toBeNull();
+  expect(waitingChat.querySelector('.session-spinner')).toBeNull();
   props.sessions[1] = { ...props.sessions[1], status:'running', turnId:'active' };
   await act(async () => root.render(<Sidebar {...props}/>));
   const chat = host.querySelector<HTMLButtonElement>('.session-row[title="项目会话"]')!;

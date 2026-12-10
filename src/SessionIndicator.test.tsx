@@ -3,13 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { SessionIndicator } from './SessionIndicator';
 
 describe('sidebar chat indicator', () => {
-  it('shows activity ahead of an older unread result, including startup and approval waits', () => {
-    for (const status of ['starting', 'running', 'waiting']) {
+  it('shows activity ahead of an older unread result while starting or running', () => {
+    for (const status of ['starting', 'running']) {
       const markup = renderToStaticMarkup(<SessionIndicator status={status} unread/>);
       expect(markup).toContain('session-spinner');
       expect(markup).not.toContain('unread-dot');
-      expect(markup).toContain(status === 'waiting' ? '等待确认' : '运行中');
+      expect(markup).toContain('运行中');
     }
+  });
+  it('leaves waiting chats to their input badge without a conflicting spinner or unread dot', () => {
+    expect(renderToStaticMarkup(<SessionIndicator status="waiting" unread/>)).toBe('');
   });
   it('shows the unread dot only for finished chats and removes it after reading', () => {
     for (const status of ['idle', 'completed', 'failed', 'interrupted']) {

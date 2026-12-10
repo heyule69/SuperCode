@@ -13,7 +13,8 @@ import '../new-chat.css';
 import '../workspace-layout.css';
 import '../chat-layout.css';
 import './preview.css';
+import '../design-system.css';
 
 const theme = new URLSearchParams(location.search).get('theme');
-document.documentElement.dataset.theme = theme === 'dark' || theme === 'graphite' || theme === 'sand' ? theme : 'light';
+if (theme && ['light','dark','graphite','sand'].includes(theme)) document.documentElement.dataset.theme = theme;
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><LinkagePreview/></React.StrictMode>);

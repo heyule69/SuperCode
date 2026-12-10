@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Globe, Monitor, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { SettingsFeedback } from './SettingsFeedback';
 import { listen } from '@tauri-apps/api/event';
 import { call, desktop } from './api';
 import { automationDownload, automationKinds, automationWorking, mergeAutomationProgress, type AutomationKind, type AutomationStatus } from './automation';
@@ -67,9 +68,8 @@ export default function AutomationSettings({ busy }: { busy: boolean }) {
     <div className="settings-page-heading"><h2>自动化工具</h2></div>
     <p className="automation-intro">浏览器和电脑操作随 SuperCode 提供，可在你明确要求时使用。</p>
     <SettingsGroup title="控制偏好"><SettingRow title="允许 Agent 主动控制" description="默认关闭。关闭时，仅在你明确要求操作浏览器或电脑时使用，无需先打开此开关。开启后，Agent 可按任务需要自行决定；打开开关本身不会开始控制。"><SettingsSwitch label="允许 Agent 主动控制" checked={proactiveControl} disabled={!desktop || !policyReady || savingPolicy} change={value => void savePolicy(value)}/></SettingRow><div className="automation-policy-scope">控制授权仅限当前任务，相关操作可连续完成。任务结束后，无关任务不会沿用这次授权。</div></SettingsGroup>
-    {policyMessage ? <p className="provider-feedback" role="status"><Check size={14}/>{policyMessage}</p> : null}
+    <SettingsFeedback error={error} notice={policyMessage} clear={() => { setError(''); setPolicyMessage(''); }}/>
     {!desktop ? <p className="automation-notice">请在 SuperCode 桌面端安装和测试。</p> : busy ? <p className="automation-notice">当前任务结束后，可以安装或更改工具。</p> : null}
-    {error ? <p className="cc-error" role="alert">{error}</p> : null}
     <div className="automation-cards" aria-busy={loading}>
       {items.map(item => {
         const browser = item.kind === 'browser'; const running = automationWorking(item.phase);

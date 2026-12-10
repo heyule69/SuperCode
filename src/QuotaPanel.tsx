@@ -1,5 +1,6 @@
+import { SearchField } from './SearchField';
 import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Search, X } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { call, desktop } from './api';
 import { AgentIcon, ProviderIcon } from './AgentIcon';
 import { resetLabel, usePlatformUsage, type QuotaConnection } from './platformUsage';
@@ -41,6 +42,6 @@ export default function QuotaPanel({ profiles, officialAgents }: { profiles: Age
   const matching = useMemo(() => indexed.filter(item => item.text.includes(query)).map(item => item.connection), [indexed, query]);
   return <div className="client-settings-page meter-page quota-page"><div className="settings-page-heading meter-heading"><div><h2>额度</h2><p>选择连接，查看平台提供的套餐额度与余额。</p></div><button className="quiet-button" aria-label="刷新连接列表" disabled={loading || !desktop} onClick={() => setReload(v => v + 1)}><RefreshCw size={14} className={loading ? 'spin' : undefined}/>刷新连接</button></div>
     {error ? <p className="cc-error" role="alert">{error}</p> : null}
-    {connections.length ? <div className="quota-layout"><aside className="quota-connections" aria-label="连接的平台"><div className="quota-list-heading"><span>连接的平台</span><small>{query ? `${matching.length} / ${connections.length}` : connections.length}</small></div><label className="quota-search"><Search size={14}/><input aria-label="搜索额度连接" placeholder="搜索连接或平台" value={search} onChange={e => setSearch(e.target.value)}/>{search ? <button type="button" className="icon-button" aria-label="清除连接搜索" onClick={() => setSearch('')}><X size={13}/></button> : null}</label><QuotaConnections connections={matching} activeKey={active ? quotaConnectionKey(active) : ''} choose={setSelected}/></aside>{active ? <QuotaDetail key={quotaConnectionKey(active)} connection={active} revision={revision}/> : null}</div> : <div className="quota-unavailable"><strong>{loading ? '正在读取连接…' : '暂无平台连接'}</strong>{!loading ? <p>在模型供应商页面配置连接后，会显示在这里。</p> : null}</div>}
+    {connections.length ? <div className="quota-layout"><aside className="quota-connections" aria-label="连接的平台"><div className="quota-list-heading"><span>连接的平台</span><small>{query ? `${matching.length} / ${connections.length}` : connections.length}</small></div><SearchField className="quota-search" compact aria-label="搜索额度连接" placeholder="搜索连接或平台" value={search} onValueChange={setSearch} clearLabel="清除连接搜索"/><QuotaConnections connections={matching} activeKey={active ? quotaConnectionKey(active) : ''} choose={setSelected}/></aside>{active ? <QuotaDetail key={quotaConnectionKey(active)} connection={active} revision={revision}/> : null}</div> : <div className="quota-unavailable"><strong>{loading ? '正在读取连接…' : '暂无平台连接'}</strong>{!loading ? <p>在模型供应商页面配置连接后，会显示在这里。</p> : null}</div>}
   </div>;
 }

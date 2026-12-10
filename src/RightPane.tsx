@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { FolderTree, Globe, Lightbulb, Link2, Maximize2, MessagesSquare, Minimize2, PanelRightClose, Plus, Users, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FolderTree, Globe, Lightbulb, Link2, Maximize2, MessagesSquare, Minimize2, PanelRightClose, Plus, Users, X } from 'lucide-react';
 import type { RightTab, RightTabKind } from './rightPaneState';
 import { FileIcon } from './FileIcon';
 import { useFloatingLayer } from './useFloatingLayer';
@@ -14,10 +14,31 @@ export default function RightPane({ tabs, active, select, close, closeAll, expan
   const [menu, setMenu] = useState(false);
   const layer = useFloatingLayer(menu, () => setMenu(false), { focusFirst: true, position: false });
   const strip = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState({ visible: false, before: false, after: false });
   const prefix = useId();
   useEffect(() => { if (hidden || blocked) setMenu(false); }, [hidden, blocked]);
   useEffect(() => { onMenuVisibility(menu); }, [menu, onMenuVisibility]);
-  useEffect(() => { strip.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active]);
+  useEffect(() => {
+    const element = strip.current;
+    if (!element) return;
+    const update = () => {
+      const visible = element.scrollWidth > element.clientWidth + 1;
+      const before = element.scrollLeft > 1;
+      const after = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+      setOverflow(previous => previous.visible === visible && previous.before === before && previous.after === after ? previous : { visible, before, after });
+    };
+    update();
+    const observer = new ResizeObserver(update); observer.observe(element);
+    element.addEventListener('scroll', update, { passive: true });
+    return () => { observer.disconnect(); element.removeEventListener('scroll', update); };
+  }, [tabs, hidden]);
+  useEffect(() => {
+    const element = strip.current, tab = element?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!element || !tab) return;
+    const area = element.getBoundingClientRect(), item = tab.getBoundingClientRect();
+    if (item.left < area.left) element.scrollLeft -= area.left - item.left;
+    else if (item.right > area.right) element.scrollLeft += item.right - area.right;
+  }, [active]);
   function move(event: React.KeyboardEvent) {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
@@ -29,6 +50,7 @@ export default function RightPane({ tabs, active, select, close, closeAll, expan
   return <aside className="right-pane" aria-label="右侧内容栏" hidden={hidden} inert={hidden || blocked}>
     {resizeHandle}
     <header className="right-pane-header">
+      {overflow.visible ? <button type="button" className="icon-button right-pane-scroll" aria-label="查看前面的标签" disabled={!overflow.before} onClick={() => strip.current?.scrollBy({ left: -180 })}><ChevronLeft size={16}/></button> : null}
       <div className="right-pane-tabs" ref={strip} role="tablist" aria-label="已打开的内容" onKeyDown={move}>
         {tabs.map((tab, index) => {
           const Icon = icons[tab.kind];
@@ -40,6 +62,7 @@ export default function RightPane({ tabs, active, select, close, closeAll, expan
           </div>;
         })}
       </div>
+      {overflow.visible ? <button type="button" className="icon-button right-pane-scroll" aria-label="查看后面的标签" disabled={!overflow.after} onClick={() => strip.current?.scrollBy({ left: 180 })}><ChevronRight size={16}/></button> : null}
       <div className="right-pane-add" ref={layer.root} onKeyDown={layer.navigate}>
         <button type="button" className="icon-button" aria-label="在右侧打开内容" title="打开内容" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(value => !value)}><Plus size={17}/></button>
         {menu ? <div className="composer-popover right-pane-menu" role="menu" aria-label="打开右侧内容">

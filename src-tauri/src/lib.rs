@@ -259,6 +259,7 @@ pub fn run() {
         .manage(app_updates::AppUpdates::default())
         .manage(accounts::Accounts::default())
         .manage(official_accounts::Logins::default())
+        .manage(native_agents::google_plan::login::LoginTasks::default())
         .manage(notifications::Notifications::default())
         .manage(platform_usage::UsageCache::default())
         .manage(ui_recovery::UiRecovery::default())
@@ -509,6 +510,9 @@ pub fn run() {
             official_accounts::start_official_account_login,
             official_accounts::finish_official_account_login,
             official_accounts::cancel_official_account_login,
+            native_agents::google_plan::login::start_google_plan_login,
+            native_agents::google_plan::login::get_google_plan_login,
+            native_agents::google_plan::login::cancel_google_plan_login,
             official_accounts::rename_official_account,
             official_accounts::remove_official_account,
             agent_commands::execute_agent_command,
