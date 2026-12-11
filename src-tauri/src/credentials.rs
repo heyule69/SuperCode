@@ -1,4 +1,4 @@
-//! Stored connections never return keys to the webview. Windows protects them with user DPAPI.
+//! Windows protects stored connection keys with user DPAPI.
 pub fn seal(text: &str) -> Result<String, String> {
     #[cfg(windows)]
     {

@@ -204,6 +204,19 @@ export function initialAnswers(event: RpcEvent): Record<string, string> {
 }
 
 export interface ConversationTurn { id: string; user?: Message; items: Message[]; run?: Message; startedAt?: number }
+
+// Older Claude messages can store the same summary twice when the stream and
+// the assistant snapshot use different indexes for the same content block.
+const claudeReasoningId = /^(.+)-reasoning-\d+$/;
+function repeatsCompletedSummary(previous: Message | undefined, current: Message): boolean {
+  if (previous?.kind !== 'reasoning' || current.kind !== 'reasoning' || previous.id === current.id
+    || previous.sessionId !== current.sessionId || current.data?.status !== 'completed'
+    || previous.data?.status !== 'completed' || !current.data.turnId || previous.data.turnId !== current.data.turnId
+    || previous.text !== current.text || !current.text.trim()) return false;
+  const nativeMessage = claudeReasoningId.exec(current.id)?.[1];
+  return !!nativeMessage && claudeReasoningId.exec(previous.id)?.[1] === nativeMessage;
+}
+
 export function conversationTurns(messages: Message[]): ConversationTurn[] {
   const turns: ConversationTurn[] = [];
   for (const m of messages) {
@@ -218,7 +231,7 @@ export function conversationTurns(messages: Message[]): ConversationTurn[] {
       if (typeof start === 'number' && Number.isFinite(start) && start >= 0) turn.startedAt = turn.startedAt == null ? start : Math.min(turn.startedAt, start);
     }
     if (m.kind === 'runMarker') turn.run = m;
-    else if (m.role !== 'user') turn.items.push(m);
+    else if (m.role !== 'user' && !repeatsCompletedSummary(turn.items.at(-1), m)) turn.items.push(m);
   }
   return turns;
 }

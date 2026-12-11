@@ -1,6 +1,7 @@
 //! Native Claude CLI, bidirectional JSONL. No shell or resident Node bridge.
 use crate::{process, protocol, runtime, storage::Session, AppState};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
@@ -1162,6 +1163,7 @@ struct Stream {
     text: String,
     tools: HashMap<String, Value>,
     blocks: HashMap<usize, Value>,
+    streamed_summaries: HashSet<[u8; 32]>,
     tasks: crate::claude_tasks::Tasks,
 }
 impl Stream {
@@ -1181,6 +1183,22 @@ impl Stream {
     fn begin_message(&mut self) {
         self.last_context = self.context_usage();
         self.clear_request_usage();
+        self.streamed_summaries.clear();
+    }
+    fn has_streamed_summary(&self, summary: &str) -> bool {
+        if summary.is_empty() {
+            return false;
+        }
+        let fingerprint: [u8; 32] = Sha256::digest(summary).into();
+        self.streamed_summaries.contains(&fingerprint)
+            || self.blocks.values().any(|block| {
+                block["type"] == "reasoning"
+                    && block["summary"][0].as_str() == Some(summary)
+                    && block["id"]
+                        .as_str()
+                        .and_then(|id| id.rsplit_once("-reasoning-"))
+                        .is_some_and(|(message, _)| message == self.message_id)
+            })
     }
     fn observe_model(&mut self, model: &str) {
         if !same_context_model(&self.model,model) {
@@ -1411,6 +1429,11 @@ impl Stream {
                 if e["type"] == "content_block_stop" {
                     if let Some(mut item) = self.blocks.remove(&index) {
                         if item["type"] == "reasoning" {
+                            if let Some(summary) = item["summary"][0].as_str().filter(|text| {
+                                !text.is_empty() && self.streamed_summaries.len() < 200
+                            }) {
+                                self.streamed_summaries.insert(Sha256::digest(summary).into());
+                            }
                             item["status"] = json!("completed");
                             events.push(event(
                                 "item/completed",
@@ -1490,7 +1513,13 @@ impl Stream {
                     for (index, block) in content.iter().enumerate().filter(|(_, b)| {
                         b["type"] == "thinking" || b["type"] == "redacted_thinking"
                     }) {
-                        events.push(event("item/completed",native,turn,json!({"item":{"id":format!("{id}-reasoning-{index}"),"type":"reasoning","summary":[protocol::bounded(block["thinking"].as_str().unwrap_or(""),protocol::TEXT_LIMIT)],"redacted":block["type"]=="redacted_thinking","status":"completed"}})));
+                        let summary = protocol::bounded(block["thinking"].as_str().unwrap_or(""), protocol::TEXT_LIMIT);
+                        let redacted = block["type"] == "redacted_thinking";
+                        // A snapshot can reindex a streamed block within its own content array.
+                        if !redacted && self.has_streamed_summary(&summary) {
+                            continue;
+                        }
+                        events.push(event("item/completed",native,turn,json!({"item":{"id":format!("{id}-reasoning-{index}"),"type":"reasoning","summary":[summary],"redacted":redacted,"status":"completed"}})));
                     }
                     for block in content.iter().filter(|b| b["type"] == "tool_use") {
                         let id = block["id"].as_str().unwrap_or("").to_owned();
@@ -2328,6 +2357,46 @@ mod tests {
         assert_eq!(result[0]["params"]["item"]["output"], "文件内容");
         assert!(stream.tools.is_empty());
     }
+    #[test]
+    fn streamed_reasoning_and_single_block_snapshots_share_one_activity() {
+        for snapshot_before_stop in [false, true] {
+            let mut stream = Stream::default();
+            let mut activity = protocol::ActivityBuffer::default();
+            let partial = |event: Value| json!({"type":"stream_event","event":event});
+            let summary = "检查图标与布局";
+            let start = partial(json!({"type":"message_start","message":{"id":"fixture-message"}}));
+            let thought = partial(json!({"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}}));
+            let delta = partial(json!({"type":"content_block_delta","index":1,"delta":{"type":"thinking_delta","thinking":summary}}));
+            let stop = partial(json!({"type":"content_block_stop","index":1}));
+            // The stream uses the absolute block index. The assistant snapshot
+            // contains just this block, so it appears at index zero.
+            let snapshot = json!({"type":"assistant","message":{"id":"fixture-message","content":[{"type":"thinking","thinking":summary}]}});
+            let mut inputs = vec![start, thought, delta];
+            if snapshot_before_stop {
+                inputs.extend([snapshot, stop]);
+            } else {
+                inputs.extend([stop, snapshot]);
+            }
+            let mut completed = Vec::new();
+            for input in inputs {
+                for event in stream.translate(&input, "fixture-thread", "fixture-turn") {
+                    if let Some(item) = activity.update(&event).filter(|item| item["type"] == "reasoning" && item["status"] == "completed") {
+                        assert_eq!(protocol::reasoning_text(&item), summary);
+                        completed.push(item["id"].as_str().unwrap().to_owned());
+                    }
+                }
+            }
+            assert_eq!(completed, ["fixture-message-reasoning-1"]);
+
+            for (id, text) in [("fixture-message", "检查剩余细节"), ("another-message", summary)] {
+                let snapshot = json!({"type":"assistant","message":{"id":id,"content":[{"type":"thinking","thinking":text}]}});
+                let updates = stream.translate(&snapshot, "fixture-thread", "fixture-turn");
+                assert_eq!(updates.len(), 1);
+                assert_eq!(updates[0]["params"]["item"]["summary"][0], text);
+            }
+        }
+    }
+
     #[test]
     fn reasoning_and_tool_inputs_are_visible_before_assistant_completion() {
         let mut stream = Stream::default();

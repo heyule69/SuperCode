@@ -6,13 +6,14 @@ const dir = process.env.SUPERCODE_LAYOUT_OUTPUT || '.supercode/design-implementa
 fs.mkdirSync(dir, { recursive: true });
 const baseUrl = process.env.SUPERCODE_TEST_URL || 'http://127.0.0.1:1420';
 const results = [];
-function fixture({ theme, draft, active }) {
+function fixture({ theme, draft, active, emptyProjects = false, delayStartup = false }) {
   localStorage.clear();
   localStorage.setItem('supercode.theme', theme);
   localStorage.setItem('supercode.preferences', JSON.stringify({ theme, defaultAgent: 'codex', autoTranslateReplies: false, animations: true, uiSize: 13, chatSize: 14 }));
   localStorage.setItem('supercode.context', 'true');
   localStorage.setItem('supercode.panel-widths.content', JSON.stringify({ left: 288, right: 520 }));
   if (active) { localStorage.setItem('supercode.session', 'fixture-chat'); localStorage.setItem('supercode.project', 'p'); }
+  const projects = emptyProjects ? [] : [{ id: 'p', name: '隔离项目', path: 'D:/fixture' }];
   const profile = { id: 'test:codex', agent: 'codex', name: '隔离模型目录', model: 'test-model', hasCredential: true, current: true, providerId: 'custom', models: ['test-model', 'test-model-2'] };
   const source = { providerId: 'custom', providerName: '隔离供应商', mark: 'T', available: true };
   const models = Array.from({ length: 16 }, (_, index) => ({ id: `test-model${index || ''}`, model: index ? `test-model-${index + 1}` : 'test-model', displayName: `模型 ${index + 1}`, isDefault: !index, supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'].map(reasoningEffort => ({ reasoningEffort, description: '' })) }));
@@ -20,6 +21,13 @@ function fixture({ theme, draft, active }) {
   const callbacks = new Map(), events = new Map();
   window.__emit = (name, payload) => { for (const [id, key] of events) if (key === name) callbacks.get(id)?.({ event: name, id, payload }); };
   window.__calls = [];
+  const startupGates = new Map();
+  if (delayStartup) {
+    window.__releaseStartup = {};
+    for (const command of ['bootstrap', 'list_messages']) {
+      startupGates.set(command, new Promise(resolve => { window.__releaseStartup[command] = resolve; }));
+    }
+  }
   window.isTauri = true;
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
   window.__TAURI_INTERNALS__ = {
@@ -29,10 +37,11 @@ function fixture({ theme, draft, active }) {
     convertFileSrc: () => '',
     invoke: async (command, args = {}) => {
       window.__calls.push([command, args]);
+      if (startupGates.has(command)) await startupGates.get(command);
       if (command === 'plugin:event|listen') { events.set(args.handler, args.event); return args.handler; }
       if (command === 'plugin:event|unlisten') { events.delete(args.eventId); return; }
       if (command.startsWith('plugin:')) return false;
-      if (command === 'bootstrap') return { projects: [{ id: 'p', name: '隔离项目', path: 'D:/fixture' }], sessions: active ? [{ id: 'fixture-chat', projectId: 'p', title: '设计回归样例', agent: 'codex', model: 'test-model', connectionId: profile.id, status: 'idle', nativeId: null, turnId: null, updatedAt: 1 }] : [], profiles: [profile], officialAgents: [], agents: ['codex','claude'].map(id => ({ id, name: id === 'codex' ? 'Codex' : 'Claude Code', installed: true, connected: true, path: '' })), codexPath: null, loadMcp: false, sidebar: { projects: {}, sessions: {}, sections: [] } };
+      if (command === 'bootstrap') return { projects, sessions: active ? [{ id: 'fixture-chat', projectId: 'p', title: '设计回归样例', agent: 'codex', model: 'test-model', connectionId: profile.id, status: 'idle', nativeId: null, turnId: null, updatedAt: 1 }] : [], profiles: [profile], officialAgents: [], agents: ['codex','claude'].map(id => ({ id, name: id === 'codex' ? 'Codex' : 'Claude Code', installed: true, connected: true, path: '' })), codexPath: null, loadMcp: false, sidebar: { projects: {}, sessions: {}, sections: [] } };
       if (command === 'get_model_source') return source;
       if (command === 'get_linkage_state') return { configuration: null, worker: null, messages: [], active: false };
       if (command === 'list_models') return { data: models, source };
@@ -105,13 +114,92 @@ async function verifySearchField(input, height) {
   assert.equal(await input.evaluate(element => document.activeElement === element), true);
   assert.deepEqual(await field.boundingBox(), before);
 }
+async function verifyComposerFocus(input, page) {
+  const style = () => input.evaluate(element => {
+    const composer = element.closest('.composer');
+    const outer = getComputedStyle(composer), inner = getComputedStyle(element);
+    return { border: outer.borderTop, outerShadow: outer.boxShadow, outerOutline: outer.outlineStyle,
+      innerShadow: inner.boxShadow, innerOutline: inner.outlineStyle, caret: inner.caretColor, text: inner.color };
+  });
+  await input.evaluate(element => element.blur());
+  const resting = await style();
+  assert.equal(resting.outerShadow, 'none');
+  assert.equal(resting.outerOutline, 'none');
+  assert.equal(resting.innerShadow, 'none');
+  assert.equal(resting.innerOutline, 'none');
+  assert.equal(resting.caret, resting.text);
+  await input.click();
+  assert.deepEqual(await style(), resting, 'click focus should keep the original composer border');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await input.evaluate(element => document.activeElement === element && element.matches(':focus-visible')), true);
+  assert.deepEqual(await style(), resting, 'keyboard focus should keep the original composer border');
+}
 function stable(before, after, name) {
   for (const key of ['x','y','width','height']) assert(Math.abs(before.input[key] - after.input[key]) < 1, `${name}: input ${key} ${before.input[key]} -> ${after.input[key]}`);
   assert(after.ancestors.every((value,index) => value.x === 0 && value.y === before.ancestors[index]?.y && (!/^(workspace|app|chat-scroll)( |$)/.test(value.name) || value.scrollWidth <= value.width + 1)), `${name}: ancestor overflow ${JSON.stringify(after.ancestors)}`);
 }
+async function verifyProjectEntries(browser) {
+  const entries = [];
+  for (const emptyProjects of [true, false]) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 960 } });
+    await context.addInitScript(fixture, { theme: 'dark', draft: '', active: false, emptyProjects });
+    const page = await context.newPage();
+    await page.goto(baseUrl);
+    const projects = page.getByRole('region', { name: '项目列表' });
+    const row = projects.locator(emptyProjects ? '.empty-project' : '.project-heading');
+    await row.waitFor();
+    entries.push(await row.evaluate(element => {
+      const icon = element.querySelector('.project-folder-glyph > svg:last-child');
+      const label = element.querySelector('.project-row > span, :scope > span:last-child');
+      const rowBounds = element.getBoundingClientRect();
+      const iconBounds = icon.getBoundingClientRect();
+      return { width: iconBounds.width, height: iconBounds.height, stroke: parseFloat(getComputedStyle(icon).strokeWidth),
+        rowHeight: rowBounds.height, iconLeft: iconBounds.left - rowBounds.left, labelLeft: label.getBoundingClientRect().left - rowBounds.left };
+    }));
+    if (emptyProjects) await projects.screenshot({ path: `${dir}/add-project.png`, animations: 'disabled' });
+    await context.close();
+  }
+  assert.deepEqual(entries[0], { width: 16, height: 16, stroke: 1.65, rowHeight: 32, iconLeft: 14, labelLeft: 38 });
+  assert.deepEqual(entries[1], entries[0], 'empty and populated project rows share the same folder and alignment');
+}
+async function verifyRestoredStartup(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 960 } });
+  await context.addInitScript(fixture, { theme: 'dark', draft: '', active: true, delayStartup: true });
+  const page = await context.newPage();
+  let finishMarkdown;
+  const markdownGate = new Promise(resolve => { finishMarkdown = resolve; });
+  await page.route(/\/(?:assets\/Markdown-[^/]+\.js|src\/Markdown\.tsx)(?:\?.*)?$/, async route => {
+    await markdownGate;
+    await route.continue();
+  });
+  const revealCount = () => page.evaluate(() => window.__calls.filter(([name]) => name === 'startup_workspace_ready').length);
+  try {
+    await page.goto(baseUrl);
+    await page.getByText('正在加载工作区…', { exact: true }).waitFor();
+    assert.equal(await revealCount(), 0, 'workspace loading must stay behind the native startup gate');
+    await page.evaluate(() => window.__releaseStartup.bootstrap());
+    await page.getByText('正在加载会话…', { exact: true }).waitFor();
+    assert.equal(await revealCount(), 0, 'restored history must be available before reveal');
+    await page.evaluate(() => window.__releaseStartup.list_messages());
+    await page.getByRole('status', { name: '正在排版内容' }).waitFor();
+    await page.waitForTimeout(120);
+    assert.equal(await revealCount(), 0, 'Markdown placeholder must stay behind the startup gate');
+    finishMarkdown();
+    await page.getByRole('heading', { name: '实现结果', exact: true }).waitFor();
+    await page.waitForFunction(() => window.__calls.some(([name]) => name === 'startup_workspace_ready'));
+    assert.equal(await revealCount(), 1, 'the hydrated workspace should request reveal exactly once');
+    assert.equal(Math.round((await metrics(page)).input.height), 48);
+  } finally {
+    finishMarkdown();
+    await context.close();
+  }
+}
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
+    await verifyRestoredStartup(browser);
+    await verifyProjectEntries(browser);
     for (const theme of ['light','dark','graphite','sand']) for (const active of [false, true]) {
       const context = await browser.newContext({ viewport: { width: 1440, height: 960 } });
       await context.addInitScript(fixture, { theme, draft: '', active });
@@ -126,6 +214,7 @@ function stable(before, after, name) {
       await textarea.waitFor(); await page.waitForTimeout(400);
       for (const draft of ['', '这是用于检查输入框高度和菜单定位的长草稿。'.repeat(100)]) {
         await textarea.fill(draft); await page.waitForTimeout(80);
+        await verifyComposerFocus(textarea, page);
         const base = await metrics(page);
         assert(Math.abs(base.host.bottom - base.surface.bottom) < 1 && base.host.bottom > 930, `${theme}: workspace must fill the window height`);
         assert(base.host.bottom - base.composer.bottom < 2, `${theme}: composer must stay at bottom`);
@@ -182,6 +271,6 @@ function stable(before, after, name) {
       await context.close();
     }
     fs.writeFileSync(`${dir}/layout-results.json`, JSON.stringify(results, null, 2), 'utf8');
-    console.log(JSON.stringify({ checks: results.length, themes: 4, conversations: 'new and existing', menus: 'model, Agent, permission and add; first and repeated with catalog', drafts: 'empty and long', settings: 'first and repeated', logs: 'no reflow', screenshots: dir }));
+    console.log(JSON.stringify({ checks: results.length, startup: 'restored workspace, history and Markdown before reveal', themes: 4, conversations: 'new and existing', menus: 'model, Agent, permission and add; first and repeated with catalog', drafts: 'empty and long', settings: 'first and repeated', logs: 'no reflow', screenshots: dir }));
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

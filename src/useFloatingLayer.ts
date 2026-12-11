@@ -1,17 +1,17 @@
-import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
 
-export function useFloatingLayer<T extends HTMLElement = HTMLDivElement>(open: boolean, close: () => void, { focusFirst = false, position = true } = {}) {
+export function useFloatingLayer<T extends HTMLElement = HTMLDivElement>(open: boolean, close: () => void, { focusFirst = false, position = true, portal }: { focusFirst?: boolean; position?: boolean; portal?: RefObject<HTMLElement | null> } = {}) {
   const root = useRef<T>(null);
   const id = useId();
   const latestClose = useRef(close); latestClose.current = close;
   const dismiss = (restoreFocus = false) => {
     latestClose.current();
-    if (restoreFocus) root.current?.querySelector<HTMLButtonElement>(':scope > button')?.focus({ preventScroll: true });
+    if (restoreFocus) root.current?.querySelector<HTMLElement>(portal ? '[role="combobox"]' : ':scope > button')?.focus({ preventScroll: true });
   };
   useEffect(() => {
     if (!open) return;
     document.dispatchEvent(new CustomEvent('supercode:layer-open', { detail: id }));
-    const outside = (event: Event) => { if (!root.current?.contains(event.target as Node)) dismiss(); };
+    const outside = (event: Event) => { if (!root.current?.contains(event.target as Node) && !portal?.current?.contains(event.target as Node)) dismiss(); };
     const another = (event: Event) => { if ((event as CustomEvent).detail !== id) dismiss(); };
     const escape = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); dismiss(true); } };
     document.addEventListener('pointerdown', outside); document.addEventListener('focusin', outside);
@@ -21,7 +21,7 @@ export function useFloatingLayer<T extends HTMLElement = HTMLDivElement>(open: b
       document.removeEventListener('pointerdown', outside); document.removeEventListener('focusin', outside);
       document.removeEventListener('supercode:layer-open', another); document.removeEventListener('keydown', escape, true);
     };
-  }, [open, id, focusFirst]);
+  }, [open, id, focusFirst, portal]);
   useLayoutEffect(() => {
     if (!open || !position) return;
     const popup = root.current?.querySelector<HTMLElement>('.composer-popover,.usage-popover');

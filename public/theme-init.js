@@ -1,6 +1,6 @@
 // Parser-blocking and independent of React: reloads must keep the saved palette.
 (() => {
-  let theme = 'light';
+  let theme = 'dark';
   let palettes;
   try {
     const preferences = JSON.parse(localStorage.getItem('supercode.preferences') || '{}');

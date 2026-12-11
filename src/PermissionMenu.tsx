@@ -16,8 +16,8 @@ export function PermissionMenu({ value, onChange, busy, agent = 'claude', label 
   useEffect(() => { if (busy) { setOpen(false); setPanel('options'); } }, [busy]);
   useEffect(() => {
     if (!open) return;
-    if (panel !== 'options') layer.root.current?.querySelector<HTMLButtonElement>('.permission-panel button')?.focus();
-    else (layer.root.current?.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]') ?? layer.root.current?.querySelector<HTMLButtonElement>('[role="menuitemradio"]'))?.focus();
+    if (panel !== 'options') layer.root.current?.querySelector<HTMLButtonElement>('.permission-panel button')?.focus({ preventScroll: true });
+    else (layer.root.current?.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]') ?? layer.root.current?.querySelector<HTMLButtonElement>('[role="menuitemradio"]'))?.focus({ preventScroll: true });
   }, [open, panel]);
   function choose(mode: PermissionMode) {
     if (busy) return;

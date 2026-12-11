@@ -230,11 +230,7 @@ pub fn run() {
         builder
     } else {
         builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            let _ = desktop_lifecycle::show_window(app, "main");
         }))
     };
     builder
@@ -350,6 +346,10 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move { followup_smoke::run(handle).await });
             } else if desktop_test {
                 window_state::restore(app, &dir)?;
+                if let Some(window) = app.get_webview_window("main") {
+                    window.show()?;
+                    window_viewport::sync(&window)?;
+                }
                 desktop_lifecycle::install(app.handle())?;
                 tauri::async_runtime::spawn(async move { desktop_smoke::run(handle).await });
             } else if agents_test {
@@ -369,6 +369,7 @@ pub fn run() {
                 });
             } else {
                 window_state::restore(app, &dir)?;
+                window_state::wait_for_workspace(app.handle());
                 if let Err(error) = desktop_lifecycle::install(app.handle()) {
                     // Keep ordinary close available if the OS has no tray.
                     runtime_diagnostics::message(app.handle(),None,"tray","warn","tray_install_error",&error.to_string());
@@ -380,6 +381,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(browser::guard(tauri::generate_handler![
+            window_state::startup_workspace_ready,
             reply_translation::translate_reply,
             browser::browser_open,
             browser::browser_layout,
@@ -491,6 +493,7 @@ pub fn run() {
             ccswitch::select_agent_profile,
             providers::provider_catalog,
             providers::get_provider_profile,
+            providers::reveal_provider_api_key,
             providers::save_provider_profile,
             providers::delete_provider_profile,
             providers::delete_provider_profiles,

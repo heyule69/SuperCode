@@ -14,6 +14,7 @@ function Appearance() {
 beforeEach(() => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();
+  localStorage.setItem('supercode.theme', 'light');
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); localStorage.clear(); document.documentElement.style.cssText = ''; });

@@ -38,11 +38,6 @@
 .app-update-restart-note { margin: -12px 24px 24px; color: var(--muted); font-size: max(11px, calc(var(--ui-size) - 1px)); line-height: 1.6; }
 .app-update-error { margin: 20px 24px 0; color: var(--danger); font-size: var(--ui-size); line-height: 1.7; overflow-wrap: anywhere; }
 .app-update-settings .app-update-automatic { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 24px; border-top: 1px solid var(--line); font-size: var(--ui-size); cursor: pointer; }
-.app-update-automatic input { appearance: none; position: relative; width: 32px; height: 20px; min-height: 20px; margin: 0; flex: none; border: 0; border-radius: var(--r-lg); background: var(--line); cursor: pointer; }
-.app-update-automatic input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); transition: transform var(--dur-2) var(--ease-std); }
-.app-update-automatic input:checked { background: var(--accent); }
-.app-update-automatic input:checked::after { transform: translateX(12px); background: var(--bg); }
-.app-update-automatic input:disabled { opacity: .45; cursor: default; }
 .app-update-notice { display: flex; gap: 12px; align-items: center; padding: 6px 20px; border-bottom: 1px solid var(--line); font-size: var(--fs-caption); color: var(--muted); }
 .app-update-notice > button:not(.icon-button) { border: 0; background: none; color: var(--text); padding: 2px 0; cursor: pointer; font: inherit; }
 .app-update-notice > .icon-button { margin-left: auto; }
@@ -70,5 +65,16 @@
   .app-update-heading-copy { flex: 1 1 160px; }
   .app-update-settings .app-update-automatic { padding: 16px 18px; }
   .app-update-restart-note { margin-left: 18px; margin-right: 18px; }
+}
+}
+
+@layer design {
+.app-update-dialog .modal-actions > .primary-button {
+  background: var(--text);
+  color: var(--bg);
+}
+.app-update-dialog button:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--text) 60%, var(--surface));
+  outline-offset: 1px;
 }
 }

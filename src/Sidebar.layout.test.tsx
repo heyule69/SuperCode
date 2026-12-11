@@ -92,6 +92,8 @@ it('separates standalone tasks from projects and preserves independent section c
   await act(async () => root.render(<Sidebar {...props}/>));
   const tasks = host.querySelector('[aria-label="任务列表"]')!;
   const projects = host.querySelector('[aria-label="项目列表"]')!;
+  expect(tasks.querySelector('.sidebar-section-toggle')?.textContent).toBe('任务');
+  expect(projects.querySelector('.sidebar-section-toggle')?.textContent).toBe('项目');
   expect(tasks.textContent).toContain('独立任务'); expect(tasks.textContent).not.toContain('项目会话');
   expect(projects.textContent).toContain('项目会话'); expect(projects.textContent).not.toContain('独立任务');
   expect(host.querySelector('.sidebar-chat-row > .sidebar-row-menu')).toBeNull();

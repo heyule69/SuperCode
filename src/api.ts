@@ -42,7 +42,10 @@ export async function call<T>(command: string, args: Record<string, unknown> = {
     case 'bootstrap': result = data; break;
     case 'add_project': {
       const path = String(args.path).trim(); if (!path) throw new Error('请输入项目路径');
-      const project: Project = { id: crypto.randomUUID(), name: path.split(/[\\/]/).filter(Boolean).pop() ?? path, path };
+      const existing = data.projects.find(project => project.path === path);
+      if (existing) { result = existing; break; }
+      const name = typeof args.name === 'string' ? args.name.trim() : '';
+      const project: Project = { id: crypto.randomUUID(), name: name || (path.split(/[\\/]/).filter(Boolean).pop() ?? path), path };
       data.projects.push(project); writePreview(data); result = project; break;
     }
     case 'create_session': {

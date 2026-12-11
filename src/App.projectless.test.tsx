@@ -13,6 +13,7 @@ import { PlatformUsageIndicator } from './PlatformUsageView';
 import { AppUpdateNotice } from './AppUpdate';
 import { readWorkspaceDraft } from './workspaceDrafts';
 import { loadModelSelection, saveModelSelection } from './modelSelection';
+import { open as pickFolder } from '@tauri-apps/plugin-dialog';
 import type { Event as TauriEvent } from '@tauri-apps/api/event';
 import type { DragDropEvent } from '@tauri-apps/api/webview';
 
@@ -21,6 +22,7 @@ vi.mock('@tauri-apps/api/webview', () => ({ getCurrentWebview: () => ({ onDragDr
 
 vi.mock('./api', () => ({ desktop:true, call:vi.fn(), subscribe:vi.fn(async()=>()=>{}) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen:vi.fn(async()=>()=>{}) }));
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
 vi.mock('./windowTheme', () => ({ watchWindowTheme:()=>()=>{} }));
 vi.mock('./DesktopTitleBar', () => ({ DesktopTitleBar:()=>null }));
 vi.mock('./PlatformUsageView', () => ({ PlatformUsageIndicator:vi.fn(()=> <span data-testid="platform-allowance">供应商额度</span>) }));
@@ -31,11 +33,18 @@ let notify: (event: RpcEvent) => void;
 beforeEach(() => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); nativeDrops.clear(); vi.mocked(call).mockClear(); messages = []; pendingRequests = []; providerMissing = false;
+  vi.mocked(pickFolder).mockReset();
   vi.mocked(AppUpdateNotice).mockReset();
   vi.mocked(subscribe).mockImplementation(async handler => { notify = handler; return () => {}; });
   data = { projects:[{id:'existing',name:'已有项目',path:'D:/existing'}],sessions:[],agents:[],profiles:[{id:'api:claude',agent:'claude',name:'Test API',model:'test-model',hasCredential:true,current:true}],officialAgents:[],connectionOrder:{},sidebar:{ projects:{}, sessions:{}, sections:[] },codexPath:null,loadMcp:false } as Bootstrap;
   vi.mocked(call).mockImplementation(async (command, args={}) => {
     if (command==='bootstrap') return structuredClone(data);
+    if (command==='add_project') {
+      const path = String(args.path);
+      const project = { id: 'new-project', name: String(args.name ?? 'source'), path };
+      data.projects.push(project);
+      return project;
+    }
     if (command==='get_linkage_state') return {configuration:null,worker:null,messages:[],active:false};
     if (command==='check_chat_connection') { if (providerMissing) throw PROVIDER_REQUIRED; return null; }
     if (command==='list_provider_accounts') return [];
@@ -69,6 +78,34 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async()=>root.unmount()); container.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function render() { await act(async()=>{root.render(<App/>); await new Promise(resolve=>setTimeout(resolve,30));}); }
+it('chooses a source folder separately from submitting a named project', async () => {
+  vi.mocked(pickFolder).mockResolvedValueOnce(null).mockResolvedValueOnce('D:/source');
+  await render();
+  await act(async () => container.querySelector<HTMLButtonElement>('[title="添加项目"]')!.click());
+  const dialog = container.querySelector('.project-create-modal')!;
+  const name = dialog.querySelector<HTMLInputElement>('[aria-label="项目名称"]')!;
+  const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  expect(document.activeElement).toBe(name);
+  expect(submit.disabled).toBe(true);
+  const browse = dialog.querySelector<HTMLButtonElement>('.project-source-browse')!;
+  await act(async () => browse.click());
+  expect(submit.disabled).toBe(true);
+  await act(async () => browse.click());
+  expect(dialog.textContent).toContain('D:/source');
+  expect(submit.disabled).toBe(false);
+  expect(call).not.toHaveBeenCalledWith('add_project', expect.anything());
+
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, '本地项目');
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  expect(vi.mocked(call).mock.calls.filter(([command]) => command === 'add_project'))
+    .toEqual([['add_project', { path: 'D:/source', name: '本地项目' }]]);
+  expect(container.querySelector('.project-create-modal')).toBeNull();
+});
 function gitRefreshFixture(open: boolean) {
   localStorage.setItem('supercode.context',String(open));
   localStorage.setItem('supercode.session','git-chat');
@@ -375,8 +412,8 @@ async function useManagedMagpie(wait?: Promise<void>) {
   await act(async()=>container.querySelector<HTMLButtonElement>('button[aria-label="设置"]')!.click());
   await act(async()=>[...container.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='模型供应商')!.click());
   await act(async()=>{await vi.dynamicImportSettled()});
-  await act(async()=>container.querySelector<HTMLButtonElement>('button[aria-label="Magpie"]')!.click());
-  await act(async()=>[...document.querySelectorAll<HTMLButtonElement>('[aria-label="Magpie 操作"] button')].find(b=>b.querySelector('strong')?.textContent==='使用 Magpie')!.click());
+  await act(async()=>container.querySelector<HTMLButtonElement>('button[aria-label="连接工具"]')!.click());
+  await act(async()=>[...document.querySelectorAll<HTMLButtonElement>('[role="menu"][aria-label="连接工具"] button')].find(b=>b.querySelector('strong')?.textContent==='使用 Magpie')!.click());
   await act(async()=>container.querySelector<HTMLButtonElement>('button[aria-label="聊天"]')!.click());
 }
 it('explicit Magpie use selects its managed connection for a draft and remembers every Agent without losing text',async()=>{
@@ -431,7 +468,9 @@ it('removing Magpie restores the remaining draft connection without losing its t
   });
   await act(async()=>container.querySelector<HTMLButtonElement>('button[aria-label="设置"]')!.click());
   await act(async()=>[...container.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='模型供应商')!.click());
-  await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="移除 Magpie"]')!.click());
+  await act(async()=>container.querySelector<HTMLButtonElement>('[data-connection-id="magpie:claude"] .saved-provider')!.click());
+  await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="更多连接操作"]')!.click());
+  await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="移除 Magpie"]')!.click());
   await act(async()=>container.querySelector<HTMLButtonElement>('button[aria-label="聊天"]')!.click());
   expect(container.querySelector('.model-chip-name')?.textContent).toBe('test-model');
   expect(container.querySelector<HTMLTextAreaElement>('.composer textarea')!.value).toBe('移除后保留');
@@ -680,11 +719,12 @@ it.each(['waiting','live-child'])('only locks the supplier used by a background 
   const used = container.querySelector<HTMLButtonElement>('[data-connection-id="running-profile"] .saved-provider')!;
   expect(used.textContent).toContain('任务使用中');
   expect(container.querySelector('[data-connection-id="api:claude"]')?.textContent).not.toContain('任务使用中');
-  await act(async () => used.click());
+  await act(async () => used.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
   expect(container.querySelector<HTMLInputElement>('#provider-key')?.disabled).toBe(true);
   data.sessions[1].status = 'idle'; data.sessions[1].turnId = null;
   data.runningConnections = {};
-  await act(async () => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '刷新连接')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="连接工具"]')!.click());
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === '刷新连接')!.click());
   expect(container.querySelector<HTMLInputElement>('#provider-key')?.disabled).toBe(false);
   expect(data.sessions[0].connectionId).toBe('api:claude');
   expect(call).not.toHaveBeenCalledWith('switch_session_model', expect.anything());
@@ -1779,7 +1819,8 @@ it('keeps local help usable without a supplier and permits retrying the draft af
   await act(async()=>{[...container.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='去添加')!.click();await new Promise(resolve=>setTimeout(resolve,30));});
   for(let i=0;i<30&&!container.querySelector('#providers-claude-tab');i++) await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20));});
   data.profiles = [{id:'api:claude',agent:'claude',name:'Test API',model:'test-model',hasCredential:true,current:true}]; providerMissing = false;
-  await act(async()=>{[...container.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='刷新连接')!.click();await new Promise(resolve=>setTimeout(resolve,30));});
+  await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="连接工具"]')!.click());
+  await act(async()=>{[...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(b=>b.textContent==='刷新连接')!.click();await new Promise(resolve=>setTimeout(resolve,30));});
   await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="聊天"]')!.click());
   await send();
   expect(call).toHaveBeenCalledWith('create_session',expect.objectContaining({connectionId:'api:claude'}));

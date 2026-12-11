@@ -52,9 +52,6 @@ pre,code,.settings-modal input.code-input { font-family:var(--code-font); }
 .font-preview { padding:10px 14px; margin-top:14px; background:var(--surface2); border:1px solid var(--line); border-radius:var(--r-sm); }
 .font-preview p { font-size:var(--chat-size); margin:0 0 8px; }.font-preview code { font-size:var(--ui-size); color:var(--accent); }
 .settings-modal .preference-toggle { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0!important; padding:14px 0; min-height:46px; border-bottom:1px solid var(--line); cursor:pointer; }
-.preference-toggle input[type=checkbox] { appearance:none; width:30px; height:18px; min-height:18px; margin:0; border:0; border-radius:var(--r-lg); background:var(--line); position:relative; cursor:pointer; flex-shrink:0; }
-.preference-toggle input[type=checkbox]::before { content:''; position:absolute; left:3px; top:3px; width:12px; height:12px; background:var(--surface); border-radius:50%; transition:transform var(--dur-1); box-shadow:var(--shadow-1); }
-.preference-toggle input[type=checkbox]:checked { background:var(--accent); }.preference-toggle input[type=checkbox]:checked::before { transform:translateX(12px); }
 .settings-save-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; }
 .client-settings-page textarea { width:100%; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-sm); padding:11px; font-size:var(--fs-caption); line-height:1.7; resize:vertical; min-height:100px; outline-offset:0; }
 .instructions-editor { min-height:170px!important; max-height:260px; }

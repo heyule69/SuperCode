@@ -17,6 +17,26 @@ function render(items = messages, autoExpand = false) {
 }
 
 describe('task replies and execution history', () => {
+  it('shows a historical Claude summary only once when its adjacent replay used another block index', () => {
+    const thought = (id: string, text = '先检查布局', turnId = 'turn', status = 'completed') =>
+      message(id, 'activity', text, 'reasoning', { status, turnId });
+    const reasoning = [
+      thought('main-reasoning-1'),
+      thought('main-reasoning-0'),
+      thought('main-reasoning-2', '接着检查图标'),
+      thought('other-reasoning-0', '接着检查图标'),
+      messages[2],
+      thought('other-reasoning-1', '接着检查图标'),
+      thought('other-reasoning-2', '接着检查图标', 'another-turn'),
+      thought('other-reasoning-3', '接着检查图标', 'another-turn', 'inProgress'),
+    ];
+    const html = render([messages[0], ...reasoning, message('run', 'activity', '', 'runMarker', { status: 'inProgress' })], true);
+    expect(html.match(/class="activity-summary-detail"/g)).toHaveLength(6);
+    expect(html.match(/class="activity-summary-detail">先检查布局<\/code>/g)).toHaveLength(1);
+    expect(html).toContain('思考中');
+    expect(html).toContain('清理临时图片');
+  });
+
   it('shows total elapsed time across linked progress and final review without adding overlapping run times', () => {
     const timings = [[1795225791381,333938],[1795226126100,302727],[1795226569002,13971],[1795226656941,56223]];
     const runs = timings.map(([startedAt,durationMs],index)=>message(`run-${index}`,'activity','','runMarker',{turnId:`native-${index}`,startedAt,durationMs,status:'completed'}));

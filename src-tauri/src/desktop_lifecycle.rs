@@ -192,6 +192,9 @@ pub fn update_context(window: &Window, session: &str, settings: bool) {
 }
 
 pub fn show_window(app: &AppHandle, label: &str) -> Result<(), String> {
+    if label == "main" && crate::window_state::startup_pending(app) {
+        return Ok(());
+    }
     let window = app.get_window(label).ok_or("窗口已关闭")?;
     window.show().map_err(|e| e.to_string())?;
     window.unminimize().map_err(|e| e.to_string())?;
@@ -218,7 +221,7 @@ pub async fn new_workspace_window(app: AppHandle) -> Result<String, String> {
         .unwrap_or(tauri::Theme::Dark);
     let canvas = window_theme::canvas_for_window(&app, "main").unwrap_or_else(|| {
         if theme == tauri::Theme::Dark {
-            tauri::webview::Color(24, 24, 23, 255)
+            tauri::webview::Color(16, 17, 19, 255)
         } else {
             tauri::webview::Color(252, 250, 245, 255)
         }

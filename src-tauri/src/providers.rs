@@ -611,6 +611,39 @@ pub fn get_provider_profile(id: String, app: AppHandle) -> Result<Value, String>
     Ok(value)
 }
 
+fn credential_view_allowed(label: &str, url: &tauri::Url, dev_url: Option<&tauri::Url>) -> bool {
+    let app_view = label == "main"
+        || label.strip_prefix("chat-").is_some_and(|id| !id.is_empty());
+    app_view
+        && (matches!(
+            (url.scheme(), url.host_str(), url.port()),
+            ("tauri", Some("localhost"), None) | ("http" | "https", Some("tauri.localhost"), None)
+        ) || dev_url.is_some_and(|local| local.origin() == url.origin()))
+}
+
+fn saved_provider_key(profile: &Profile) -> Result<&str, String> {
+    ensure_editable(profile)?;
+    if profile.config["official"] == true || profile.is_official() {
+        return Err("官方账号通过官方登录管理".into());
+    }
+    key(&profile.config).ok_or_else(|| "此连接没有已保存的 API Key".into())
+}
+
+#[tauri::command]
+pub fn reveal_provider_api_key(
+    id: String,
+    app: AppHandle,
+    webview: tauri::Webview,
+) -> Result<String, String> {
+    let url = webview.url().map_err(|_| "无法验证当前窗口")?;
+    let dev_url = app.config().build.dev_url.as_ref().filter(|_| tauri::is_dev());
+    if !credential_view_allowed(webview.label(), &url, dev_url) {
+        return Err("请在 SuperCode 设置中查看 API Key".into());
+    }
+    let profile = find(&app, &id)?;
+    Ok(saved_provider_key(&profile)?.to_owned())
+}
+
 pub(crate) fn ensure_editable(profile: &Profile) -> Result<(), String> {
     if profile.config["providerId"] == "magpie" || crate::magpie::managed(profile) {
         return Err("Magpie 连接由 Magpie 管理，只支持添加或移除，请在 Magpie 中调整供应商和模型。".into());
@@ -1487,6 +1520,51 @@ async fn test_claude_plan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reveals_keys_only_to_trusted_workspace_views() {
+        let app_url = tauri::Url::parse("http://tauri.localhost/").unwrap();
+        let dev_url = tauri::Url::parse("http://127.0.0.1:1420/").unwrap();
+        assert!(credential_view_allowed("main", &app_url, None));
+        assert!(credential_view_allowed("chat-fixture", &app_url, None));
+        assert!(!credential_view_allowed("browser-fixture", &app_url, None));
+        assert!(!credential_view_allowed("tray-menu", &app_url, None));
+        assert!(!credential_view_allowed("main", &dev_url, None));
+        assert!(credential_view_allowed("main", &dev_url, Some(&dev_url)));
+        let remote_url = tauri::Url::parse("https://fixture.example/").unwrap();
+        assert!(!credential_view_allowed("main", &remote_url, Some(&dev_url)));
+    }
+
+    #[test]
+    fn saved_key_reads_existing_encrypted_connection_without_exposing_it_in_editor_settings() {
+        let store = crate::storage::Store::from_connection(
+            rusqlite::Connection::open_in_memory().unwrap(),
+        ).unwrap();
+        let profile = Profile {
+            id: "fixture-id".into(),
+            agent: "claude".into(),
+            name: "fixture connection".into(),
+            config: json!({
+                "providerId":"custom", "model":"fixture-model",
+                "env":{"ANTHROPIC_AUTH_TOKEN":"fixture-key","ANTHROPIC_BASE_URL":"https://fixture.example"}
+            }),
+        };
+        store.save_profile(&profile, None).unwrap();
+        let mut saved = store.profile_for_editing(&profile.id).unwrap();
+        assert_eq!(saved_provider_key(&saved).unwrap(), "fixture-key");
+        let editable = settings(&saved);
+        assert!(editable.has_credential);
+        assert!(editable.api_key.is_none());
+        saved.config["providerId"] = json!("magpie");
+        assert!(saved_provider_key(&saved).is_err());
+        saved.config["providerId"] = json!("custom");
+        saved.config["official"] = json!(true);
+        assert!(saved_provider_key(&saved).is_err());
+        saved.config["official"] = json!(false);
+        saved.config["env"].as_object_mut().unwrap().remove("ANTHROPIC_AUTH_TOKEN");
+        assert!(saved_provider_key(&saved).is_err());
+    }
+
     async fn model_peer(responses: Vec<Value>) -> (String, tokio::task::JoinHandle<Vec<String>>) {
         model_peer_with_status(responses.into_iter().map(|value| (200, value)).collect()).await
     }

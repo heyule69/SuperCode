@@ -138,10 +138,10 @@ pub async fn open(app: AppHandle, point: PhysicalPosition<f64>) -> Result<(), St
     let theme = app
         .get_window("main")
         .and_then(|w| w.theme().ok())
-        .unwrap_or(tauri::Theme::Light);
+        .unwrap_or(tauri::Theme::Dark);
     let canvas = window_theme::canvas_for_window(&app, "main").unwrap_or_else(|| {
         if theme == tauri::Theme::Dark {
-            tauri::webview::Color(24, 24, 24, 255)
+            tauri::webview::Color(16, 17, 19, 255)
         } else {
             tauri::webview::Color(243, 244, 245, 255)
         }

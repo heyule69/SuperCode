@@ -1,8 +1,8 @@
 import { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { convertFileSrc } from '@tauri-apps/api/core';
-import { ChevronDown, ExternalLink, Image, Images, LoaderCircle, Maximize2, Music2, Play, X } from 'lucide-react';
+import { ChevronDown, ExternalLink, Image, Images, LoaderCircle, Maximize2, Music2, Play } from 'lucide-react';
 import { call, desktop } from './api';
+import { ImageViewer } from './ImageViewer';
 import { embeddedMedia, type MediaReference } from './mediaSources';
 import { firstVideoFrame } from './videoPreview';
 import './media.css';
@@ -75,18 +75,6 @@ export const MediaCard = memo(function MediaCard({ media, process = false }: { m
     {expanded && fullSource ? <ImageViewer source={fullSource} path={media.path} name={media.name} close={() => { setExpanded(false); imageButton.current?.focus({ preventScroll: true }); }}/> : null}
   </span>;
 });
-
-function ImageViewer({ source, path, name, close }: { source: string; path: string; name: string; close: () => void }) {
-  const dismiss = useRef<HTMLButtonElement>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    dismiss.current?.focus({preventScroll:true});
-    window.dispatchEvent(new Event('supercode-media-overlay'));
-    const handle = (event: KeyboardEvent) => { if (document.querySelector('.resource-context-menu')) return; if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close(); } else if (event.key === 'Tab') { event.preventDefault(); dismiss.current?.focus({preventScroll:true}); } };
-    document.addEventListener('keydown', handle, true); return () => {document.removeEventListener('keydown', handle, true);window.dispatchEvent(new Event('supercode-media-overlay'));};
-  }, []);
-  return createPortal(<div className="image-preview-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}><section className="image-preview" role="dialog" aria-modal="true" aria-label={`图片预览 ${name}`} data-media-source={path} tabIndex={-1}><header><span>{name}</span><button ref={dismiss} type="button" className="icon-button" aria-label="关闭图片预览" onClick={close}><X size={20}/></button></header><div className="image-preview-content">{failed ? <p role="status">原图无法显示</p> : <img src={source} alt={name} referrerPolicy="no-referrer" onError={() => setFailed(true)}/>}</div></section></div>, document.body);
-}
 
 export function MediaList({ media, process=false }: { media: MediaReference[]; process?: boolean }) {
   const groups: (MediaReference | MediaReference[])[] = [];

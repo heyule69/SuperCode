@@ -1,0 +1,60 @@
+.modal.project-create-modal {
+  width: 500px;
+  max-width: 100%;
+  padding: 18px 20px 20px;
+  background: var(--surface);
+}
+.project-create-modal .modal-header { margin-bottom: 14px; }
+.project-create-modal .modal-header h2 { font-size: var(--fs-h2); }
+.project-create-modal .project-create-name {
+  height: 38px;
+  gap: 10px;
+  padding: 0 10px;
+  border-color: var(--line);
+  border-radius: 10px;
+  background: var(--surface2);
+}
+.project-create-name > span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 22px;
+  padding-right: 8px;
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+}
+.project-create-modal :is(.project-create-name, .project-source-path):focus-within {
+  border-color: color-mix(in srgb, var(--muted) 70%, var(--line));
+  box-shadow: none;
+}
+.project-create-source { margin-top: 14px; }
+.project-create-source h3 { margin: 0 0 8px; font-size: var(--fs-ui); }
+.project-source-card {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  min-height: 105px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--surface2) 90%, var(--text));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface2) 65%, var(--surface));
+}
+.project-source-prompt { text-align: center; color: var(--muted); font-size: var(--fs-ui); }
+.project-source-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 8px; }
+.project-source-actions button, .project-create-modal .modal-actions button { min-height: 30px; border-radius: var(--r-md); padding: 4px 10px; }
+.project-source-browse { display: inline-flex; align-items: center; gap: 6px; background: color-mix(in srgb, var(--surface2) 90%, var(--text)); color: var(--text); }
+.project-source-browse:hover:not(:disabled) { background: color-mix(in srgb, var(--surface2) 84%, var(--text)); }
+.project-source-edit, .project-create-cancel { background: transparent; color: var(--muted); }
+.project-source-edit:hover, .project-create-cancel:hover { color: var(--text); }
+.project-source-selected { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.project-source-icon { display: grid; place-items: center; flex: 0 0 32px; height: 32px; background: var(--surface2); color: var(--muted); border-radius: var(--r-sm); }
+.project-source-selected > div { min-width: 0; }
+.project-source-selected :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-source-selected strong { font-size: var(--fs-ui); font-weight: 600; }
+.project-source-selected small { color: var(--muted); font-size: var(--fs-caption); }
+.project-source-card.has-folder .project-source-actions { justify-content: flex-end; }
+.project-create-modal .project-source-path { height: 34px; border-color: var(--line); background: var(--surface); }
+.project-create-error { margin: 8px 0 0; color: var(--danger); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.project-create-modal .modal-actions { justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.project-create-modal .modal-actions .project-create-submit { min-height: 32px; padding-inline: 14px; color: var(--bg); background: var(--text); }
+.project-create-submit:hover:not(:disabled) { filter: brightness(.92); }

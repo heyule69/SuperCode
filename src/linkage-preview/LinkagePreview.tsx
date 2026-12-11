@@ -8,6 +8,7 @@ import { firstLinkageChoice, type LinkageConfiguration } from '../LinkageSetup';
 import { LinkageModelPicker } from '../LinkageModelPicker';
 import { LinkageDialog } from '../LinkageDialog';
 import { PermissionMenu } from '../PermissionMenu';
+import { SelectField } from '../SelectField';
 import type { PermissionMode } from '../types';
 import { catalogs, initialConfiguration, selectionName } from './catalog';
 
@@ -82,11 +83,13 @@ export function LinkagePreview() {
       ]}/>
     <div className="linkage-preview-strip">
       <span><span className="linkage-preview-dot"/>交互预览<span className="linkage-preview-explanation">示例数据</span></span>
-      <div><label>{stage === 'setup' ? '配置状态' : '示例状态'}<select aria-label={stage === 'setup' ? '配置状态' : '示例状态'}
-        value={stage === 'setup' ? catalogState : stage} onChange={event => stage === 'setup' ? setCatalogState(event.target.value as CatalogState) : setStage(event.target.value as Stage)}>
-        {stage === 'setup' ? <><option value="ready">连接可用</option><option value="loading">加载中</option><option value="empty">未配置连接</option><option value="error">连接失败</option></>
-          : Object.entries(stageNames).filter(([id]) => id !== 'setup').map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select></label><button type="button" onClick={changeTheme} aria-label="切换深浅主题" title="切换深浅主题">{theme === 'light' || theme === 'sand' ? <Moon size={14}/> : <Sun size={14}/>}</button></div>
+      <div><label>{stage === 'setup' ? '配置状态' : '示例状态'}<SelectField label={stage === 'setup' ? '配置状态' : '示例状态'} align="end"
+        value={stage === 'setup' ? catalogState : stage} onChange={value => stage === 'setup' ? setCatalogState(value as CatalogState) : setStage(value as Stage)}
+        options={stage === 'setup' ? [
+          { value: 'ready', label: '连接可用' }, { value: 'loading', label: '加载中' },
+          { value: 'empty', label: '未配置连接' }, { value: 'error', label: '连接失败' },
+        ] : Object.entries(stageNames).filter(([id]) => id !== 'setup').map(([value, label]) => ({ value, label }))}/>
+      </label><button type="button" onClick={changeTheme} aria-label="切换深浅主题" title="切换深浅主题">{theme === 'light' || theme === 'sand' ? <Moon size={14}/> : <Sun size={14}/>}</button></div>
     </div>
     <div className="desktop-workarea">
       <nav className="activity-rail" aria-label="工作台导航">

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { call, desktop } from './api';
 import { compactNumber, number, usageDay, usageGroups, usageTotals, type UsageRecord } from './usage';
 import { AgentIcon } from './AgentIcon';
 import { providerAgents } from './providerOrder';
+import { SelectField } from './SelectField';
 
 export default function UsagePanel() {
   const [records, setRecords] = useState<UsageRecord[]>([]);
@@ -39,8 +40,10 @@ export default function UsagePanel() {
   const changeRange = (value: string) => { setRange(value); setDay(''); setExpanded(''); };
   return <div className="client-settings-page meter-page">
     <div className="settings-page-heading meter-heading"><h2>用量</h2><div className="meter-actions">
-      <label className="meter-select"><select aria-label="Agent 筛选" value={agent} onChange={e => { setAgent(e.target.value); setDay(''); }}><option value="all">所有 Agent</option>{providerAgents.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><ChevronDown size={13}/></label>
-      <label className="meter-select"><select aria-label="用量时间范围" value={range} onChange={e => changeRange(e.target.value)}><option value="1">近 24 小时</option><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="all">全部记录</option></select><ChevronDown size={13}/></label>
+      <SelectField label="Agent 筛选" align="end" value={agent} onChange={value => { setAgent(value); setDay(''); }}
+        options={[{ value: 'all', label: '所有 Agent' }, ...providerAgents.map(item => ({ value: item.id, label: item.name, icon: <AgentIcon agent={item.id}/> }))]}/>
+      <SelectField label="用量时间范围" align="end" value={range} onChange={changeRange}
+        options={[{ value: '1', label: '近 24 小时' }, { value: '7', label: '近 7 天' }, { value: '30', label: '近 30 天' }, { value: 'all', label: '全部记录' }]}/>
       <button className="icon-button" aria-label="刷新用量" disabled={loading || !desktop} onClick={() => setRevision(v => v + 1)}><RefreshCw size={15}/></button>
     </div></div>
     {error ? <p className="cc-error" role="alert">{error}</p> : null}

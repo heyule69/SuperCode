@@ -14,6 +14,7 @@ import '../workspace-layout.css';
 import '../chat-layout.css';
 import './preview.css';
 import '../design-system.css';
+import '../select-field.css';
 
 const theme = new URLSearchParams(location.search).get('theme');
 if (theme && ['light','dark','graphite','sand'].includes(theme)) document.documentElement.dataset.theme = theme;

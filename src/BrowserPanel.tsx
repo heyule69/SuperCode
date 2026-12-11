@@ -51,7 +51,7 @@ export default function BrowserPanel({ sessionId, visible, close, resizeHandle, 
   },[sessionId]);
   useEffect(()=>requestLayout.current(),[visible,expanded,ready]);
   useEffect(()=>{
-    const stop=(event:KeyboardEvent)=>{if(visibility.current && event.key==='Escape' && (state.status==='working'||state.status==='error')){event.preventDefault();void call('browser_takeover',{sessionId}).catch(e=>setError(String(e)));}};
+    const stop=(event:KeyboardEvent)=>{if(visibility.current && event.key==='Escape' && (state.status==='working'||state.status==='error') && !document.querySelector('.image-preview-backdrop')){event.preventDefault();void call('browser_takeover',{sessionId}).catch(e=>setError(String(e)));}};
     window.addEventListener('keydown',stop,true);return ()=>window.removeEventListener('keydown',stop,true);
   },[sessionId,state.status]);
   async function manual(action:string,url?:string){setInvalidAddress(false);setError('');setNavigating(true);try{await call('browser_manual',{sessionId,action,address:url??null});}catch(e){setError(String(e));}finally{setNavigating(false);}}

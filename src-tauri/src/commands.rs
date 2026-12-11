@@ -128,6 +128,7 @@ pub async fn configure_codex(
 #[tauri::command]
 pub fn add_project(
     path: String,
+    name: Option<String>,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<Project, String> {
@@ -135,7 +136,7 @@ pub fn add_project(
     if !path.is_dir() {
         return Err("请选择文件夹".into());
     }
-    let project = state.store.add_project(&path)?;
+    let project = state.store.add_named_project(&path, name.as_deref())?;
     let _ = app.emit("workspace-updated", ());
     Ok(project)
 }

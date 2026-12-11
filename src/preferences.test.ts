@@ -23,7 +23,9 @@ describe('typography preference migration', () => {
   });
   it('uses the new defaults on a new installation', () => {
     stored({});
-    expect(loadPreferences()).toEqual(defaults);
+    expect(loadPreferences()).toEqual({ ...defaults, theme: 'dark' });
+    stored({ theme: 'light' });
+    expect(loadPreferences().theme).toBe('light');
   });
 });
 describe('notification preferences', () => {

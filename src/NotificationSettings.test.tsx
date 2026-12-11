@@ -24,7 +24,7 @@ describe('notification privacy and preferences', () => {
     const prefs = { ...defaults, notificationsEnabled: false, sound: true };
     const html = renderToStaticMarkup(<NotificationSettings prefs={prefs} setPrefs={() => {}} />);
     expect(html).toMatch(/aria-label="通知提示音"[^>]*disabled=""[^>]*checked=""/);
-    expect(html).toMatch(/aria-label="何时提醒"[^>]*disabled=""/);
+    expect(html).toMatch(/<button(?=[^>]*aria-label="何时提醒")(?=[^>]*disabled="")[^>]*>/);
     expect(notificationPreferences(prefs)).toMatchObject({ enabled: false, sound: true, complete: true, mode: 'unseen', details: false });
   });
 });

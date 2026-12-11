@@ -19,7 +19,7 @@ describe('conversation outline', () => {
     const history = [message('u1', 'user', '第一轮', 'userMessage'), message('a1', 'assistant', '开始处理'), message('t', 'tool', '输出', 'commandExecution'), message('a2', 'assistant', '完成'), message('switch', 'system', '已切换', 'modelSwitch'), message('u2', 'user', '第二轮', 'userMessage')];
     const items = indexedTurns(conversationTurns(history));
     expect(items).toHaveLength(2);
-    expect(items[0]).toMatchObject({ question: '第一轮', reply: '完成', command: true });
+    expect(items[0]).toMatchObject({ question: '第一轮', reply: '完成' });
     expect(items[1]).toMatchObject({ question: '第二轮', reply: '' });
   });
   it('adds one mark when a message is sent and bounds long preview text', () => {
@@ -33,8 +33,8 @@ describe('conversation outline', () => {
     const cleanup = { ...message('cleanup', 'assistant', '清理预览缓存'), data: { phase: 'commentary' } };
     const run = { ...message('run', 'activity', '', 'runMarker'), data: { status: 'completed' } };
     const history = [message('u', 'user', '处理文件', 'userMessage'), final, cleanup];
-    expect(indexedTurns(conversationTurns([...history, run]))[0].reply).toBe('结果已保存');
-    expect(indexedTurns(conversationTurns(history))[0].reply).toBe('清理预览缓存');
+    expect(indexedTurns(conversationTurns([...history, run]))[0].reply).toBe('**结果已保存**');
+    expect(indexedTurns(conversationTurns(history))[0].reply).toBe('**结果已保存**');
   });
 });
 

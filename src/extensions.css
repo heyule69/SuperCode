@@ -25,8 +25,6 @@
 .extension-description small { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:var(--fs-micro); line-height:1.5; }
 .extension-description .agent-logo { width:13px; height:13px; }
 .extension-switch { border:0; padding:0; min-height:0; flex:none; }
-.extensions-settings .preference-toggle input[type=checkbox]:checked { background:var(--accent); }
-.extensions-settings .preference-toggle input[type=checkbox]:checked::before { background:#fff; }
 .extension-availability { font-size:var(--fs-micro); color:var(--muted); white-space:nowrap; }
 .extension-details { padding:0 60px 20px; color:var(--muted); font-size:var(--fs-caption); line-height:1.6; animation:extension-reveal var(--dur-1) ease-out; }
 .extension-details dl { display:grid; grid-template-columns:60px 1fr; gap:6px 12px; }

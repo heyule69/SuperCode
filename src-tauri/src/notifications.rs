@@ -384,7 +384,7 @@ fn show(
         )
         .on_activated(move |action| {
             if action.is_none() || action.as_deref() == Some("open") {
-                if let Some(window) = handle.get_window("main") {
+                if handle.get_window("main").is_some() {
                     let _ = handle.emit_to(
                         "main",
                         "notification-open",
@@ -392,9 +392,7 @@ fn show(
                             session_id: session_id.clone(),
                         },
                     );
-                    let _ = window.show();
-                    let _ = window.unminimize();
-                    let _ = window.set_focus();
+                    let _ = crate::desktop_lifecycle::show_window(&handle, "main");
                 }
             }
             Ok(())

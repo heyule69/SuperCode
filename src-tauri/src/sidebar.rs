@@ -71,7 +71,7 @@ fn require_idle(conn: &Connection, kind: &str, id: &str) -> Result<(), String> {
     }
     Ok(())
 }
-fn name(value: &str) -> Result<String, String> {
+pub(crate) fn validate_name(value: &str) -> Result<String, String> {
     let value = value.trim();
     if value.is_empty() || value.chars().count() > 100 || value.chars().any(char::is_control) {
         return Err("名称需要 1–100 个字符".into());
@@ -186,7 +186,7 @@ impl Store {
         Ok(())
     }
     pub fn save_section(&self, id: Option<&str>, title: &str) -> Result<Section, String> {
-        let title = name(title)?;
+        let title = validate_name(title)?;
         let conn = self.0.lock().map_err(|e| e.to_string())?;
         let id = if let Some(id) = id {
             if conn
@@ -216,7 +216,7 @@ impl Store {
         Ok(())
     }
     pub fn edit_project(&self, id: &str, title: &str, path: &str) -> Result<(), String> {
-        let title = name(title)?;
+        let title = validate_name(title)?;
         let mut conn = self.0.lock().map_err(|e| e.to_string())?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         require_idle(&tx, "project", id)?;

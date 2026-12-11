@@ -16,6 +16,7 @@ import { collectSubagents, subagentEventStatus, type SubagentStatus } from './su
 const SubagentPanel = lazy(() => import('./SubagentPanel'));
 import { isActive, type Agent, type Bootstrap, type Changes, type Message, type Model, type ModelCatalog, type ModelSource, type PermissionMode, type Project, type RpcEvent, type RuntimeInfo, type Session, type SidebarState } from './types';
 import { Sidebar } from './Sidebar';
+import { ProjectCreateDialog } from './ProjectCreateDialog';
 import { emptySidebar } from './sidebarState';
 import { commandMatches, parseCommand, slashCommands } from './slashCommands';
 import { AddMenu, AttachmentStrip, ComposerSkills, ModelMenu, PermissionMenu, type Attachment } from './ComposerMenus';
@@ -67,6 +68,7 @@ import type { LinkageConfiguration } from './LinkageSetup';
 import './linkage.css';
 import { SettingsLoading } from './SettingsLoading';
 import { preloadMarkdown } from './LazyMarkdown';
+import { useStartupWindow } from './useStartupWindow';
 const LinkageDialog=lazy(()=>import('./LinkageDialog').then(module=>({default:module.LinkageDialog})));
 const LinkagePanel=lazy(()=>import('./LinkagePanel'));
 import { usePanelResize } from './PanelResize';
@@ -90,6 +92,7 @@ export default function App() {
   const [linkageOpen,setLinkageOpen]=useState(false);
   const [prefs, setPrefs] = useState(loadPreferences);
   const [ready, setReady] = useState(false);
+  const [startupFailed, setStartupFailed] = useState(false);
   const [sideDraft,setSideDraft]=useState<SideDraft|null>(null);
   const [subagentSelection,setSubagentSelection]=useState<{sessionId:string;key:string|null}|null>(null);
   const [subagentStates,setSubagentStates]=useState<{sessionId:string;statuses:Record<string,SubagentStatus>}>({sessionId:'',statuses:{}});
@@ -215,7 +218,6 @@ export default function App() {
   const modalRef = useRef(modal); modalRef.current = modal;
   const [modalError, setModalError] = useState('');
   const [modalWorking, setModalWorking] = useState(false);
-  const [pathInput, setPathInput] = useState('');
   const [search, setSearch] = useState('');
   const [rename, setRename] = useState('');
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
@@ -241,6 +243,7 @@ export default function App() {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const selectionModalElement = useRef<HTMLElement>(null);
   const { messages, setMessages, messagesLoading, setMessagesLoading, hasMore, setHasMore, loadMessages, flush, enqueue: enqueueDisplayEvent, discard: discardDisplayEvents } = useChatHistory(current, pendingUsers, pendingMessages, scrollArea, prependScroll);
+  useStartupWindow((ready || startupFailed) && !messagesLoading, scrollArea);
   const loadEarlierMessages = useStableCallback(() => {
     const area = scrollArea.current;
     const before = messages.find(message => message.seq > 0)?.seq;
@@ -462,7 +465,9 @@ export default function App() {
         void recoverRequests(() => call<RpcEvent[]>('pending_requests')).catch(report);
         void call<boolean>('get_ui_recovery').then(recovered => { if (!disposed && recovered) setCommandMessage('页面已恢复，会话和任务已保留。'); }).catch(report);
       }
-    }).catch(report);
+    }).catch(error => {
+      if (!disposed) { report(error); setStartupFailed(true); }
+    });
     void subscribe(event => {
       if (disposed) return;
       linkage.observe(event);
@@ -609,11 +614,11 @@ export default function App() {
     observer.observe(content);
     return () => observer.disconnect();
   }, [ready, messagesLoading, sessionId]);
-  useModalFocus(!!modal, modalElement, () => setModal(null), textarea, modalWorking);
+  useModalFocus(!!modal && modal !== 'project', modalElement, () => setModal(null), textarea, modalWorking);
   useModalFocus(!!selectionDetail, selectionModalElement, () => setSelectionDetail(''), textarea);
   useEffect(() => {
     function shortcuts(e: KeyboardEvent) {
-      if (sidebarDialog || updateDialog || selectionDetail || linkageOpen) return;
+      if (sidebarDialog || updateDialog || selectionDetail || linkageOpen || modalRef.current === 'project') return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setModal('search'); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); newSessionRef.current(); }
       if ((e.ctrlKey || e.metaKey) && (e.key === ',' || e.code === 'Comma')) { e.preventDefault(); openSettings(); }
@@ -624,16 +629,11 @@ export default function App() {
     window.addEventListener('keydown', shortcuts); return () => window.removeEventListener('keydown', shortcuts);
   }, [modalWorking, sidebarDialog, updateDialog, selectionDetail, linkageOpen]);
 
-  async function addProject(path?: string, browse = false) {
-    try {
-      if (!path && desktop && browse) {
-        const { open } = await import('@tauri-apps/plugin-dialog');
-        const selected = await open({ directory: true, multiple: false, title: '选择项目文件夹' });
-        if (!selected) return; path = selected;
-      }
-      if (!path) { setModal('project'); return; }
-      const p = await call<Project>('add_project', { path }); await refresh(); selectProject(p); setModal(null); setPathInput('');
-    } catch (e) { report(e); }
+  function addProject() { setModal('project'); }
+  async function createProject(path: string, name: string) {
+    const project = await call<Project>('add_project', { path, name: name || undefined });
+    await refresh();
+    selectProject(project);
   }
   function selectProject(p: Project | undefined, nextAgent = agentId) {
     setSettingsOpen(false);
@@ -1088,7 +1088,7 @@ export default function App() {
     { label: '文件', items: [
       { label: '新建聊天', shortcut: 'Ctrl+N', run: () => void newSession(), disabled: !ready },
       { label: '新窗口', run: () => void call('new_workspace_window').catch(report), disabled: !desktop || !ready },
-      { label: '添加项目…', run: () => void addProject(undefined, desktop), disabled: !ready },
+      { label: '添加项目…', run: addProject, disabled: !ready },
       { label: '搜索会话…', shortcut: 'Ctrl+K', run: () => setModal('search') },
       { label: '设置', shortcut: 'Ctrl+,', divider: true, run: () => { setSettingsTab('general'); openSettings(); } },
       { label: '退出', divider: true, run: () => void call('request_app_exit').catch(report), disabled: !desktop },
@@ -1211,10 +1211,9 @@ export default function App() {
 {settingsTab === 'resources' ? <><div className="settings-page-heading"><h2>资源</h2><button className="icon-button" title="刷新内存" onClick={() => void inspectRuntime()}><RefreshCw size={14} /></button></div><div className="settings-section">{runtime && desktop ? <><div className="memory-grid"><div><span>应用与 WebView</span><strong>{(runtime.shellBytes / 1024 / 1024).toFixed(0)}<small> MiB</small></strong></div><div><span>Agent 与工具</span><strong>{(runtime.agentBytes / 1024 / 1024).toFixed(0)}<small> MiB</small></strong></div></div><p className="muted">{runtime.running ? 'Agent 运行中' : 'Agent 未运行'}</p></> : <p className="muted">{desktop ? '正在读取内存…' : '桌面版可查看内存'}</p>}<dl className="resource-info">{runtime && desktop ? <div><dt>空闲释放</dt><dd>{runtime.idleReleaseSeconds % 60 === 0 ? `${runtime.idleReleaseSeconds / 60} 分钟` : `${runtime.idleReleaseSeconds} 秒`}</dd></div> : null}<div><dt>会话保存</dt><dd>本机</dd></div></dl>{desktop ? <button className="quiet-button" disabled={anyBusy} onClick={() => { void call('release_runtime').then(inspectRuntime).catch(report); }}>释放空闲进程</button> : null}</div></> : null}
     </SettingsPage> : null}
 
-    {modal ? <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !modalWorking) setModal(null); }}><section className="modal" ref={modalElement} tabIndex={-1} role="dialog" aria-modal="true" aria-label={modal === 'search' ? '搜索会话' : modal === 'rename' ? '会话设置' : modal === 'provider' ? '添加模型供应商' : '添加项目'}><div className="modal-header"><h2>{modal === 'search' ? '搜索会话' : modal === 'rename' ? '会话设置' : modal === 'provider' ? '添加模型供应商' : '添加项目'}</h2><button className="icon-button" title="关闭" disabled={modalWorking} onClick={() => setModal(null)}><X size={18}/></button></div>
+    {modal === 'project' ? <ProjectCreateDialog close={() => setModal(null)} create={createProject} fallback={textarea}/> : modal ? <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !modalWorking) setModal(null); }}><section className="modal" ref={modalElement} tabIndex={-1} role="dialog" aria-modal="true" aria-label={modal === 'search' ? '搜索会话' : modal === 'rename' ? '会话设置' : '添加模型供应商'}><div className="modal-header"><h2>{modal === 'search' ? '搜索会话' : modal === 'rename' ? '会话设置' : '添加模型供应商'}</h2><button className="icon-button" title="关闭" disabled={modalWorking} onClick={() => setModal(null)}><X size={18}/></button></div>
       {modal === 'provider' ? <><p>{agents.find(a=>a.id===providerRequiredAgent)?.name ?? (({claude:'Claude Code',codex:'Codex',opencode:'OpenCode',pi:'Pi',gemini:'Antigravity CLI'} as Record<string,string>)[providerRequiredAgent] ?? providerRequiredAgent)} 当前对话没有可用的连接。请先添加模型供应商，再发送消息。</p><div className="modal-actions"><button type="button" className="quiet-button" onClick={()=>setModal(null)}>取消</button><button type="button" className="primary-button" onClick={()=>{setProviderSettingsAgent(providerRequiredAgent);setSettingsTab('providers');openSettings();}}>去添加</button></div></> : null}
       {modalError ? <div className="error-banner modal-error" role="alert">{modalError}</div> : null}
-      {modal === 'project' ? <form onSubmit={e => { e.preventDefault(); void addProject(pathInput.trim()); }}><label htmlFor="project-path">项目文件夹路径</label><div className="input-shell"><Folder size={15} aria-hidden="true"/><input id="project-path" className="code-input" spellCheck={false} value={pathInput} onChange={e => setPathInput(e.target.value)} placeholder="D:\Projects\my-project" /></div><p className="muted">{desktop ? '输入已有项目的完整路径，也可以通过系统对话框选择文件夹。' : '这是界面预览。路径仅用于展示，不会读取本地文件。'}</p><div className="modal-actions">{desktop ? <button type="button" className="quiet-button" onClick={() => void addProject(undefined, true)}>选择文件夹</button> : null}<button className="primary-button" disabled={!pathInput.trim()}>添加项目</button></div></form> : null}
       {modal === 'search' ? <><SearchField className="search-field" value={search} onValueChange={setSearch} placeholder="搜索项目或会话…" aria-label="搜索项目或会话"/><div className="search-results">{shownProjects.map(p => <div key={p.id}><button onClick={() => { selectProject(p); setModal(null); }}><Folder size={16} /><strong>{p.name}</strong></button>{sessions.filter(s => s.projectId === p.id && s.title.toLowerCase().includes(search.toLowerCase())).map(s => <button key={s.id} onClick={() => void selectSession(s)}><MessageSquare size={15} /><span>{s.title}</span></button>)}</div>)}{sessions.filter(s => !s.projectId && s.title.toLowerCase().includes(search.toLowerCase())).map(s => <button key={s.id} onClick={() => void selectSession(s)}><MessageSquare size={15}/><span>{s.title}</span></button>)}{!shownProjects.length && !sessions.some(s => !s.projectId && s.title.toLowerCase().includes(search.toLowerCase())) ? <p className="muted">没有找到匹配的会话。</p> : null}</div></> : null}
       {modal === 'rename' ? <><form onSubmit={e => { e.preventDefault(); void saveRename(); }}><label htmlFor="rename">会话名称</label><input id="rename" value={rename} onChange={e => setRename(e.target.value)} maxLength={100} /><div className="modal-actions"><button type="button" className="quiet-button" disabled={busy || modalWorking} onClick={() => void archive()}>归档会话</button><button className="primary-button" disabled={!rename.trim() || modalWorking}>{modalWorking ? '保存中…' : '保存'}</button></div></form></> : null}
     </section></div> : null}

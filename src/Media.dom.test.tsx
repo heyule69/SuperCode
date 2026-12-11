@@ -79,7 +79,7 @@ it('counts every process image but mounts at most one page, keeping the open pag
   expect(container.querySelector('[data-media-source="D:/cache/24.jpg"]')).toBeNull();
 });
 
-it('loads thumbnails, opens the original on one click, and closes with Escape', async () => {
+it('loads thumbnails, shows the original dimensions, and switches to actual size before closing', async () => {
   await act(async () => root.render(<MediaContext.Provider value={{ projectId: 'p' }}><Markdown text={'![截图](<D:/output/截图.png>)'}/></MediaContext.Provider>));
   const img = container.querySelector('img')!;
   expect(img.src).toContain('/small'); expect(img.loading).toBe('lazy');
@@ -88,7 +88,18 @@ it('loads thumbnails, opens the original on one click, and closes with Escape', 
   expect(call).toHaveBeenCalledWith('open_media', { path: 'D:/output/截图.png', projectId: 'p', sessionId: null });
   const button = container.querySelector<HTMLButtonElement>('.chat-image-button')!;
   await act(async () => button.click());
-  expect(document.querySelector('.image-preview img')?.getAttribute('src')).toContain('/full');
+  const original = document.querySelector<HTMLImageElement>('.image-preview img')!;
+  expect(original.getAttribute('src')).toContain('/full');
+  Object.defineProperties(original, { naturalWidth: { value: 1800 }, naturalHeight: { value: 900 } });
+  await act(async () => original.dispatchEvent(new Event('load')));
+  expect(document.querySelector('.image-preview-title small')?.textContent).toBe('1800 × 900 像素');
+  const sizeButton = document.querySelector<HTMLButtonElement>('.image-preview-actions .quiet-button')!;
+  expect(sizeButton.textContent).toBe('原始大小');
+  await act(async () => sizeButton.click());
+  expect(document.querySelector('.image-preview-content.is-original')).not.toBeNull();
+  expect(sizeButton.textContent).toBe('适应窗口');
+  await act(async () => sizeButton.click());
+  expect(document.querySelector('.image-preview-content.is-original')).toBeNull();
   await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(document.activeElement).toBe(button);

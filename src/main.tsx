@@ -21,6 +21,7 @@ import './workspace-layout.css';
 import './chat-layout.css';
 import './design-system.css';
 import './input-controls.css';
+import './select-field.css';
 
 const disposeDiagnostics = installFrontendDiagnostics();
 if (import.meta.hot) import.meta.hot.dispose(disposeDiagnostics);

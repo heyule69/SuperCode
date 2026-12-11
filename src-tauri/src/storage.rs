@@ -614,22 +614,27 @@ impl Store {
     }
 
     pub fn add_project(&self, path: &Path) -> Result<Project> {
+        self.add_named_project(path, None)
+    }
+
+    pub(crate) fn add_named_project(&self, path: &Path, name: Option<&str>) -> Result<Project> {
+        let name = match name.map(str::trim).filter(|value| !value.is_empty()) {
+            Some(value) => crate::sidebar::validate_name(value)?,
+            None => path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned(),
+        };
         let project = Project {
             id: uuid::Uuid::new_v4().to_string(),
-            name: path
-                .file_name()
-                .unwrap_or(path.as_os_str())
-                .to_string_lossy()
-                .into_owned(),
+            name,
             path: path.to_string_lossy().into_owned(),
         };
-        let conn = self.0.lock().map_err(|e| e.to_string())?;
-        conn.execute(
+        let mut conn = self.0.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        tx.execute(
             "INSERT OR IGNORE INTO projects(id,name,path) VALUES(?1,?2,?3)",
             params![project.id, project.name, project.path],
         )
         .map_err(|e| e.to_string())?;
-        let saved = conn
+        let saved = tx
             .query_row(
                 "SELECT id,name,path FROM projects WHERE path=?1",
                 [project.path],
@@ -642,11 +647,12 @@ impl Store {
                 },
             )
             .map_err(|e| e.to_string())?;
-        conn.execute(
+        tx.execute(
             "UPDATE sidebar_items SET removed=0 WHERE kind='project' AND id=?1",
             [&saved.id],
         )
         .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(saved)
     }
 
@@ -1243,6 +1249,23 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn named_project_additions_persist_without_renaming_existing_folders() {
+        let store = Store::from_connection(Connection::open_in_memory().unwrap()).unwrap();
+        let folder = Path::new("D:/fixture-source");
+        let added = store.add_named_project(folder, Some("  项目显示名  ")).unwrap();
+        assert_eq!(added.name, "项目显示名");
+        assert_eq!(store.project(&added.id).unwrap().name, added.name);
+
+        let repeated = store.add_named_project(folder, Some("其他名称")).unwrap();
+        assert_eq!(repeated.id, added.id);
+        assert_eq!(repeated.name, added.name);
+        let fallback = store.add_named_project(Path::new("D:/automatic-name"), Some(" ")).unwrap();
+        assert_eq!(fallback.name, "automatic-name");
+        assert!(store.add_named_project(Path::new("D:/invalid"), Some("名称\t无效")).is_err());
+        assert_eq!(store.projects().unwrap().len(), 2);
+    }
+
     #[test]
     fn subagent_lookup_is_scoped_to_declared_children_of_one_parent() {
         let store = Store::from_connection(Connection::open_in_memory().unwrap()).unwrap();

@@ -11,6 +11,7 @@ import AutomationSettings from './AutomationSettings';
 import NotificationSettings from './NotificationSettings';
 import { ThemeColorSettings } from './ThemeColorSettings';
 import { themeColorVariables, type ColorTheme } from './themeColors';
+import { SelectField } from './SelectField';
 export type { Skill } from './skills';
 export type ClientTab = 'appearance' | 'notifications' | 'personalization' | 'skills' | 'plugins' | 'automation';
 const themeNames: Record<Theme, string> = { light: '白色', dark: '暗黑', graphite: '石墨', sand: '暖色', system: '跟随系统' };
@@ -29,10 +30,10 @@ export default function ClientSettings({ tab, prefs, setPrefs, projectId, busy, 
       <SettingsGroup title="主题"><div className="theme-grid">{Object.entries(themeNames).map(([id, label]) => <button key={id} aria-pressed={prefs.theme === id} className={`theme-option ${prefs.theme === id ? 'selected' : ''}`} onClick={() => update('theme', id)}><div className={`theme-preview theme-${id}`} style={id === 'system' ? undefined : themeColorVariables(id as ColorTheme, prefs.themeColors?.[id as ColorTheme]) as CSSProperties}><span /><div><i /><i /><b /></div></div><span>{label}{prefs.theme === id ? <Check size={13} /> : null}</span></button>)}</div></SettingsGroup>
       <ThemeColorSettings prefs={prefs} setPrefs={setPrefs}/>
       <SettingsGroup title="字体">
-        <SettingRow title="界面字体"><select aria-label="界面字体" value={prefs.uiFont} onChange={e => update('uiFont', e.target.value)}><option value="system">系统默认</option><option>Microsoft YaHei</option><option>Segoe UI</option></select></SettingRow>
-        <SettingRow title="代码字体"><select aria-label="代码字体" value={prefs.codeFont} onChange={e => update('codeFont', e.target.value)}><option>Consolas</option><option>Cascadia Code</option><option>Courier New</option></select></SettingRow>
-        <SettingRow title="界面字号"><select aria-label="界面字号" value={prefs.uiSize} onChange={e => update('uiSize', +e.target.value)}>{[12, 13, 14, 15, 16].map(n => <option key={n}>{n}</option>)}</select></SettingRow>
-        <SettingRow title="对话字号"><select aria-label="对话字号" value={prefs.chatSize} onChange={e => update('chatSize', +e.target.value)}>{[13, 14, 15, 16, 18, 20].map(n => <option key={n}>{n}</option>)}</select></SettingRow>
+        <SettingRow title="界面字体"><SelectField label="界面字体" align="end" value={prefs.uiFont} onChange={value => update('uiFont', value)} options={[{ value: 'system', label: '系统默认' }, ...['Microsoft YaHei', 'Segoe UI'].map(font => ({ value: font, label: font }))]}/></SettingRow>
+        <SettingRow title="代码字体"><SelectField label="代码字体" align="end" value={prefs.codeFont} onChange={value => update('codeFont', value)} options={['Consolas', 'Cascadia Code', 'Courier New'].map(font => ({ value: font, label: font }))}/></SettingRow>
+        <SettingRow title="界面字号"><SelectField label="界面字号" align="end" value={String(prefs.uiSize)} onChange={value => update('uiSize', Number(value))} options={[12, 13, 14, 15, 16].map(size => ({ value: String(size), label: String(size) }))}/></SettingRow>
+        <SettingRow title="对话字号"><SelectField label="对话字号" align="end" value={String(prefs.chatSize)} onChange={value => update('chatSize', Number(value))} options={[13, 14, 15, 16, 18, 20].map(size => ({ value: String(size), label: String(size) }))}/></SettingRow>
         <div className="font-preview"><p>对话字体预览 · SuperCode</p><code>const supercode = 'ready';</code></div>
       </SettingsGroup>
       <SettingsGroup title="动画"><SettingRow title="界面动画" description="文字浮现与界面过渡。"><SettingsSwitch label="界面动画" checked={prefs.animations} change={v => update('animations', v)} /></SettingRow></SettingsGroup>

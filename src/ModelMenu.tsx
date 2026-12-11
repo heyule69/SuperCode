@@ -38,7 +38,12 @@ function ModelSetting({ label, value, options, choose }: { label: string; value:
     if (!buttons.length) { setOpen(true); return; }
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : event.key === 'ArrowDown' ? (current + 1) % buttons.length : (current <= 0 ? buttons.length : current) - 1;
-    buttons[next].focus();
+    buttons[next].focus({ preventScroll: true });
+    if (menu.current) {
+      const bounds = menu.current.getBoundingClientRect(), option = buttons[next].getBoundingClientRect();
+      if (option.top < bounds.top) menu.current.scrollTop -= bounds.top - option.top;
+      else if (option.bottom > bounds.bottom) menu.current.scrollTop += option.bottom - bounds.bottom;
+    }
   }
   return <div className="model-setting-row">
     <span>{label}</span>

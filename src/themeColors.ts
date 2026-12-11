@@ -1,11 +1,12 @@
 export const colorThemes = ['light', 'dark', 'graphite', 'sand'] as const;
 export type ColorTheme = typeof colorThemes[number];
+export const defaultColorTheme: ColorTheme = 'dark';
 export type ColorKey = 'accent' | 'background' | 'foreground';
 export type ThemeColors = Partial<Record<ColorKey, string>>;
 export type ThemeColorPreferences = Partial<Record<ColorTheme, ThemeColors>>;
 export const themeBaseColors: Record<ColorTheme, Record<ColorKey, string>> = {
   light: { accent: '#424A54', background: '#F3F4F5', foreground: '#292B2E' },
-  dark: { accent: '#C3C8CE', background: '#181818', foreground: '#E3E3E3' },
+  dark: { accent: '#A6CBED', background: '#101113', foreground: '#FCFCFC' },
   graphite: { accent: '#A4C1EF', background: '#20262F', foreground: '#E1E8F1' },
   sand: { accent: '#88613F', background: '#FCFAF5', foreground: '#39362F' },
 };
@@ -30,7 +31,7 @@ export function normalizeThemeColors(value: unknown): ThemeColorPreferences {
   return result;
 }
 export function effectiveColorTheme(theme: string, systemDark: boolean): ColorTheme {
-  return theme === 'system' ? systemDark ? 'dark' : 'light' : colorThemes.includes(theme as ColorTheme) ? theme as ColorTheme : 'light';
+  return theme === 'system' ? systemDark ? 'dark' : 'light' : colorThemes.includes(theme as ColorTheme) ? theme as ColorTheme : defaultColorTheme;
 }
 function rgb(hex: string) { return [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16)); }
 function luminance(hex: string) {

@@ -19,36 +19,36 @@ async function render() { await act(async () => root.render(<AutomationSettings 
 it('makes bundled computer control available without pretending it has passed a test or requiring installation', async () => {
   await render();
   const computer = node.querySelector('[aria-label="电脑自动化"]')!;
-  expect(computer.textContent).toContain('软件自带 · 尚未测试');
+  expect(computer.textContent).toContain('未测试');
   expect(computer.textContent).not.toContain('测试通过');
   expect(computer.textContent).not.toContain('上次通过测试');
   expect(computer.textContent).not.toContain('修复安装');
   expect(computer.textContent).not.toContain('安装并测试');
-  expect(computer.textContent).toContain('SuperCode 正在控制电脑 · 按 Esc 取消');
-  expect(computer.textContent).toContain('普通鼠标、键盘操作和窗口切换不会取消控制');
+  expect(node.querySelector('details')?.textContent).toContain('按 Esc 停止');
+  expect(node.querySelector('details')?.open).toBe(false);
   const browser = node.querySelector('[aria-label="浏览器自动化"]')!;
-  expect(browser.textContent).toContain('测试浏览器');
+  expect(browser.querySelector('[aria-label="测试浏览器"]')).not.toBeNull();
   expect(browser.textContent).not.toContain('安装并测试');
   expect(browser.textContent).not.toContain('修复安装');
-  const test = [...computer.querySelectorAll('button')].find(b => b.textContent?.includes('测试电脑操作'))!;
+  const test = computer.querySelector<HTMLButtonElement>('[aria-label="测试电脑操作"]')!;
   await act(async () => test.click());
   expect(call).toHaveBeenCalledWith('test_automation', { kind: 'computer' });
 });
-it('shows a verified timestamp only after a real probe returns it', async () => {
+it('shows a compact status after a real probe and keeps its summary available', async () => {
   vi.mocked(call).mockImplementation(async command => command === 'get_automation_policy' ? { allowProactiveControl:false } : fresh.map(s => s.kind === 'computer' ? { ...s, installation: { ...s.installation!, testedAt: 1234567890, summary: '已验证截图和窗口读取' } } : s));
   await render();
   const computer = node.querySelector('[aria-label="电脑自动化"]')!;
   expect(computer.textContent).toContain('测试通过');
-  expect(computer.textContent).toContain('上次通过测试');
-  expect(computer.textContent).toContain('已验证截图和窗口读取');
+  expect(computer.querySelector('[role="status"]')?.getAttribute('title')).toBe('已验证截图和窗口读取');
+  expect(computer.textContent).not.toContain('9 个工具');
 });
 it('defaults to requested control while keeping both tools available', async () => {
   await render();
   expect(node.querySelector<HTMLInputElement>('[aria-label="允许 Agent 主动控制"]')?.checked).toBe(false);
   expect(node.querySelector<HTMLInputElement>('[aria-label="启用浏览器自动化"]')?.checked).toBe(true);
   expect(node.querySelector<HTMLInputElement>('[aria-label="启用电脑自动化"]')?.checked).toBe(true);
-  expect(node.textContent).toContain('无需先打开此开关');
-  expect(node.textContent).toContain('无关任务不会沿用这次授权');
+  expect(node.textContent).toContain('仅按你的明确要求操作。');
+  expect(node.querySelector('details')?.textContent).toContain('控制授权仅限当前任务');
   expect(call).not.toHaveBeenCalledWith('set_automation_enabled', expect.anything());
   expect(call).not.toHaveBeenCalledWith('test_automation', expect.anything());
 });

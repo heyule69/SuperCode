@@ -41,8 +41,6 @@
 .question-request-option-arrow { align-self: center; margin-left: auto; flex-shrink: 0; color: var(--muted); opacity: 0; }
 .question-request-option:hover .question-request-option-arrow,.question-request-option:focus-visible .question-request-option-arrow { opacity: 1; }
 .question-request-footer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 10px; }
-.question-request-footer.has-custom-answer { gap: 6px; padding: 5px; border: 1px solid var(--composer-line, var(--line)); border-radius: var(--r-xl); background: var(--surface); transition: border-color var(--dur-1), box-shadow var(--dur-1); }
-.question-request-footer.has-custom-answer:focus-within { border-color: color-mix(in srgb, var(--text) 32%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 5%, transparent); }
 .question-request-custom { display: flex; align-items: flex-start; gap: 9px; flex: 1 1 160px; min-width: 0; min-height: 36px; padding: 7px 8px; color: var(--muted); cursor: text; }
 .question-request-custom > svg { margin-top: 3px; flex-shrink: 0; }
 .question-request-custom textarea { flex: 1; width: 100%; min-width: 0; min-height: 22px; max-height: 72px; resize: none; background: transparent; border: 0; border-radius: 0; outline: none; box-shadow: none; padding: 0; margin: 0; color: var(--text); caret-color: var(--text); font: inherit; line-height: 22px; overflow-y: auto; }

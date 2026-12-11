@@ -17,7 +17,7 @@ function TrayApp() {
   const report = useCallback((value: unknown) => setError(String(value)), []);
   useEffect(() => {
     applyPreferences(prefs);
-    return watchWindowTheme(prefs.theme, report);
+    return watchWindowTheme(prefs.theme, report, prefs.themeColors);
   }, [prefs, report]);
   useEffect(() => {
     let disposed = false; let revision = 0;

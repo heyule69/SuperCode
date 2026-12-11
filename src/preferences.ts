@@ -1,5 +1,5 @@
 import { compatiblePermission } from './permissions';
-import { applyThemeColors, effectiveColorTheme, normalizeThemeColors, type ThemeColorPreferences } from './themeColors';
+import { applyThemeColors, defaultColorTheme, effectiveColorTheme, normalizeThemeColors, type ThemeColorPreferences } from './themeColors';
 export type Theme = 'light' | 'dark' | 'graphite' | 'sand' | 'system';
 export interface Preferences {
   typographyVersion?: number;
@@ -10,7 +10,7 @@ export interface Preferences {
   enterSend: boolean; autoTranslateReplies: boolean; defaultAgent: string; defaultPermission: string;
 }
 export const systemFont = '-apple-system-body, ui-sans-serif, -apple-system, system-ui, "Segoe UI", Helvetica, "Microsoft YaHei", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"';
-export const defaults: Preferences = { typographyVersion: 2, theme: 'light', uiFont: 'system', codeFont: 'Consolas', uiSize: 13, chatSize: 14, animations: true, notifyComplete: true, notifyError: true, notifyApproval: true, sound: false, notificationsEnabled: true, notificationMode: 'unseen', notificationDetails: false, enterSend: true, autoTranslateReplies: true, defaultAgent: 'claude', defaultPermission: 'ask' };
+export const defaults: Preferences = { typographyVersion: 2, theme: defaultColorTheme, uiFont: 'system', codeFont: 'Consolas', uiSize: 13, chatSize: 14, animations: true, notifyComplete: true, notifyError: true, notifyApproval: true, sound: false, notificationsEnabled: true, notificationMode: 'unseen', notificationDetails: false, enterSend: true, autoTranslateReplies: true, defaultAgent: 'claude', defaultPermission: 'ask' };
 export function loadPreferences(): Preferences {
   try {
     const raw = JSON.parse(localStorage.getItem('supercode.preferences') ?? '{}');

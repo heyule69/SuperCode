@@ -2,10 +2,6 @@
 @layer legacy {
 .linkage-setup { width:100%; text-align:left; }
 .linkage-enable-row { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:0 1px 18px; font-size:var(--fs-caption); color:var(--muted); }
-.linkage-toggle { display:flex; align-items:center; width:32px; height:19px; padding:3px; background:var(--hover); border-radius:var(--r-lg); flex:none; }
-.linkage-toggle > span { width:13px; height:13px; border-radius:50%; background:var(--muted); transition:transform var(--dur-1); }
-.linkage-toggle[aria-checked=true] { background:var(--accent); }
-.linkage-toggle[aria-checked=true] > span { background:#fff; transform:translateX(13px); }
 .linkage-roles { position:relative; display:flex; flex-direction:column; border:1px solid var(--line); border-radius:var(--r-lg); background:var(--surface); }
 .linkage-role-row { display:grid; grid-template-columns:35px minmax(0,1fr) minmax(0,1.2fr); align-items:center; gap:12px; min-height:76px; padding:18px 16px; }
 .linkage-role-row + .linkage-role-row { border-top:1px solid var(--line); }

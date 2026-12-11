@@ -6,6 +6,7 @@ import type { NotificationStatus } from './notifications';
 import { SettingRow, SettingsGroup, SettingsSwitch } from './SettingsPage';
 import './notifications.css';
 import { SettingsFeedback } from './SettingsFeedback';
+import { SelectField } from './SelectField';
 
 const types = [
   { key: 'notifyComplete', title: '任务完成', description: '任务结束后，提醒你查看结果。', icon: CheckCheck },
@@ -56,7 +57,9 @@ export default function NotificationSettings({ prefs, setPrefs }: { prefs: Prefe
       <SettingsGroup title="提醒方式">
         <SettingRow title="开启通知" description="接收任务完成、失败和等待确认的系统提醒。"><SettingsSwitch label="开启通知" checked={prefs.notificationsEnabled} change={v => update('notificationsEnabled', v)} /></SettingRow>
         <SettingRow title="何时提醒" description={prefs.notificationMode === 'unseen' ? '正在查看的对话保持安静，其他任务仍会提醒。' : prefs.notificationMode === 'background' ? '应用最小化或切换到其他应用时提醒。' : '查看当前对话时也会收到系统提醒。'}>
-          <select aria-label="何时提醒" disabled={!prefs.notificationsEnabled} value={prefs.notificationMode} onChange={e => update('notificationMode', e.target.value as Preferences['notificationMode'])}><option value="unseen">未查看的任务</option><option value="background">仅应用在后台</option><option value="always">始终提醒</option></select>
+          <SelectField label="何时提醒" align="end" disabled={!prefs.notificationsEnabled} value={prefs.notificationMode}
+            options={[{ value: 'unseen', label: '未查看的任务' }, { value: 'background', label: '仅应用在后台' }, { value: 'always', label: '始终提醒' }]}
+            onChange={value => update('notificationMode', value as Preferences['notificationMode'])}/>
         </SettingRow>
       </SettingsGroup>
       <SettingsGroup title="通知类型">{types.map(type => <div className="notification-type-row" key={type.key}><type.icon size={17} /><SettingRow title={type.title} description={type.description}><SettingsSwitch label={type.title} checked={prefs[type.key]} disabled={!prefs.notificationsEnabled} change={v => update(type.key, v)} /></SettingRow></div>)}</SettingsGroup>

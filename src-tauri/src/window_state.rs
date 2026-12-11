@@ -1,5 +1,12 @@
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    time::Duration,
+};
 use tauri::{Manager, Window, WindowEvent};
 #[cfg(not(windows))]
 use tauri::{PhysicalPosition, PhysicalSize};
@@ -36,6 +43,54 @@ struct Memory {
     enabled: bool,
 }
 pub struct WindowState(Mutex<Memory>);
+struct StartupWindow(AtomicBool);
+
+pub fn startup_pending(app: &tauri::AppHandle) -> bool {
+    app.try_state::<StartupWindow>()
+        .is_some_and(|state| state.0.load(Ordering::Acquire))
+}
+
+fn show_startup_window(app: &tauri::AppHandle, reason: &'static str) -> tauri::Result<()> {
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let Some(state) = handle.try_state::<StartupWindow>() else {
+            return;
+        };
+        if !state.0.load(Ordering::Acquire) {
+            return;
+        }
+        let Some(window) = handle.get_webview_window("main") else {
+            return;
+        };
+        if let Err(error) = window.show() {
+            crate::runtime_diagnostics::message(&handle, None, "window", "error", "startup_window_show_error", &error.to_string());
+            return;
+        }
+        state.0.store(false, Ordering::Release);
+        if let Err(error) = crate::window_viewport::sync(&window) {
+            crate::runtime_diagnostics::message(&handle, None, "window", "error", "ui_viewport_resize_error", &error.to_string());
+        }
+        crate::runtime_diagnostics::record(&handle, None, "startup_window_shown", serde_json::json!({"reason":reason}));
+    })
+}
+
+pub fn wait_for_workspace(app: &tauri::AppHandle) {
+    app.manage(StartupWindow(AtomicBool::new(true)));
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let _ = show_startup_window(&handle, "timeout");
+    });
+}
+
+#[tauri::command]
+pub fn startup_workspace_ready(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() == "main" && startup_pending(window.app_handle()) {
+        show_startup_window(window.app_handle(), "workspace_ready")
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
 
 impl Memory {
     fn observe(&mut self, minimized: bool, maximized: bool, normal: Option<(Bounds, f64)>) {
@@ -253,7 +308,6 @@ pub fn restore(app: &tauri::App, dir: &std::path::Path) -> tauri::Result<()> {
         // is unavailable. Do not persist an invalid fallback geometry.
         window.center()?;
     }
-    window.show()?;
     crate::window_viewport::sync(window)?;
     Ok(())
 }

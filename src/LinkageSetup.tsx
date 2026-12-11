@@ -49,7 +49,7 @@ export function LinkageSetup({ value, catalogs, onChange, manage, disabled = fal
   return <section className="linkage-setup" aria-label="工作方式配置">
     <div className="linkage-enable-row"><span>启用联动</span>
       <button type="button" className="linkage-toggle" role="switch" aria-label="启用联动" aria-checked={value.mode === 'linked'} disabled={disabled}
-        onClick={() => onChange({ ...value, mode: value.mode === 'linked' ? 'single' : 'linked' })}><span/></button>
+        onClick={() => onChange({ ...value, mode: value.mode === 'linked' ? 'single' : 'linked' })} />
     </div>
     <div className={`linkage-roles${value.mode === 'single' ? ' linkage-single' : ''}`}>
       <RoleCard role="controller" value={value.controller} catalogs={catalogs} disabled={disabled} manage={manage}

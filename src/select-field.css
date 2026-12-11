@@ -1,0 +1,54 @@
+.choice-control { display: inline-flex; min-width: 0; max-width: 100%; }
+.choice-stretch { display: flex; width: 100%; }
+.choice-trigger {
+  display: flex; align-items: center; gap: 7px; justify-content: space-between;
+  width: 100%; min-width: 0; min-height: 32px; padding: 4px 9px;
+  border: 1px solid var(--setting-button-border, var(--line)); border-radius: var(--r-md);
+  background: var(--setting-button-bg, var(--surface)); color: var(--text); font-size: var(--fs-caption); text-align: left;
+}
+.choice-trigger > svg:last-child,.choice-chevron { color: var(--muted); }
+.choice-trigger > :not(.choice-value) { flex-shrink: 0; }
+.choice-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice-trigger:hover:not(:disabled),.choice-open > .choice-trigger { background: var(--hover); }
+.choice-trigger:focus-visible,.choice-chevron:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.choice-editable .choice-chevron { flex: none; width: 26px; min-width: 26px; height: 26px; border-radius: var(--r-sm); }
+.choice-editable.input-shell:has(> input:focus-visible) { box-shadow: none; border-color: var(--muted); }
+.picker-surface,
+.composer-popover:is(.agent-popover,.permission-popover,.model-popover,.new-chat-projects,.workspace-view-menu,.right-pane-menu,.turn-change-popover),
+.model-setting-menu,.provider-popover,.desktop-menu-popup,.resource-context-menu[role="menu"],.sidebar-context-menu,.followup-menu {
+  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface2); box-shadow: var(--shadow-2);
+}
+.choice-menu {
+  position: fixed; z-index: calc(var(--z-modal) + 1); width: var(--choice-width, 220px);
+  padding: 6px; border-radius: 12px; overflow: auto; overscroll-behavior: contain; color: var(--text);
+}
+.choice-option {
+  display: flex; align-items: center; gap: 8px; min-height: 32px; width: 100%; padding: 5px 9px;
+  border-radius: var(--r-sm); background: transparent; color: inherit; font-size: var(--ui-size); font-weight: 500; text-align: left;
+}
+.choice-option > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.choice-option > svg { flex: none; }
+.choice-option:is(:hover,[data-active=true]:not([aria-selected=true])):not(:disabled) { background: color-mix(in srgb, var(--surface2) 94%, var(--text)); }
+.choice-option .agent-logo,.choice-trigger .agent-logo { width: 16px; height: 16px; }
+.choice-hint { margin: 0; padding: 6px 8px; color: var(--muted); font-size: var(--fs-micro); }
+.agent-popover > button[aria-checked=true],.model-popover .model-setting-menu > button[aria-checked=true],
+.new-chat-projects > button[aria-checked=true],.workspace-view-menu button[aria-checked=true],
+.model-popover .model-option.selected {
+  background: transparent; box-shadow: none;
+}
+.agent-popover > button:hover,.agent-popover > button[aria-checked=true]:hover,
+.model-popover .model-setting-menu > button:hover,.new-chat-projects > button:hover,.workspace-view-menu button:hover,
+.model-popover .model-option.selected:hover,.model-popover .model-option:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--surface2) 94%, var(--text));
+}
+.provider-config-fields > .choice-control { margin-bottom: 12px; flex-shrink: 0; }
+.provider-config-fields > .choice-control .choice-trigger { min-height: 36px; }
+.claude-mapping-row > .choice-editable { width: 100%; min-width: 0; }
+.claude-mapping-row > .choice-editable.input-shell {
+  height: 32px; min-height: 32px; padding: 0 4px 0 9px; gap: 2px;
+  border-color: var(--line); border-radius: var(--r-md); background: var(--surface2);
+}
+.claude-mapping-row > .choice-editable.input-shell:focus-within { border-color: color-mix(in srgb, var(--line) 65%, var(--muted)); }
+.claude-mapping-row > .choice-editable.input-shell > input { font-family: var(--ui-font); font-size: var(--ui-size); }
+.extensions-editor label > .choice-control,.elicitation-fields label > .choice-control { width: 100%; }
+.extensions-editor .preference-grid label > .choice-control { margin-top: 6px; }

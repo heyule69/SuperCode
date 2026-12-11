@@ -14,9 +14,13 @@ afterEach(async()=>{await act(async()=>root.unmount());node.remove();});
 async function render(visible=true){await act(async()=>{root.render(<BrowserPanel sessionId="s" visible={visible} close={close} resizeHandle={null} expanded={false} expand={()=>{}}/>);await new Promise(resolve=>setTimeout(resolve,30));});}
 it('only accepts web addresses and excludes embedded credentials',()=>{expect(browserAddress('example.com')).toBe('https://example.com/');for(const url of ['javascript:alert(1)','file:///C:/secret','https://user:secret@example.com'])expect(()=>browserAddress(url)).toThrow();});
 it('parks the native view behind an image preview and restores it without stopping automation',async()=>{
-  await render();const overlay=document.createElement('div');overlay.className='image-preview-backdrop';document.body.append(overlay);
+  await render();
+  await act(async()=>listeners.get('browser-state')?.({payload:{sessionId:'s',status:'working',action:'正在读取网页'}}));
+  const overlay=document.createElement('div');overlay.className='image-preview-backdrop';document.body.append(overlay);
   await act(async()=>{window.dispatchEvent(new Event('supercode-media-overlay'));await new Promise(resolve=>setTimeout(resolve,40));});
   expect(call).toHaveBeenLastCalledWith('browser_layout',expect.objectContaining({visible:false}));
+  await act(async()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
+  expect(call).not.toHaveBeenCalledWith('browser_takeover',expect.anything());
   overlay.remove();
   await act(async()=>{window.dispatchEvent(new Event('supercode-media-overlay'));await new Promise(resolve=>setTimeout(resolve,40));});
   expect(call).toHaveBeenLastCalledWith('browser_layout',expect.objectContaining({visible:true}));

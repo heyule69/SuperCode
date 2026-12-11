@@ -7,9 +7,6 @@
 .meter-page { font-size:var(--fs-ui); }
 .meter-heading { margin-bottom:30px; align-items:center; }
 .meter-actions { display:flex; align-items:center; gap:8px; }
-.meter-select { display:flex; position:relative; align-items:center; }
-.meter-select select { appearance:none; padding:7px 29px 7px 12px; background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:var(--r-md); font:inherit; cursor:pointer; }
-.meter-select > svg { position:absolute; right:10px; pointer-events:none; color:var(--muted); }
 .meter-stats { display:grid; grid-template-columns:repeat(4,1fr); border:1px solid var(--line); background:var(--surface); border-radius:var(--r-xl); padding:22px 0; }
 .meter-stats > div { display:grid; gap:12px; padding:0 22px; border-right:1px solid var(--line); }
 .meter-stats > div:last-child { border-right:0; }
