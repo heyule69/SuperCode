@@ -22,7 +22,7 @@ fn connection_kind(
     session_id: Option<&str>,
     connection_id: Option<&str>,
 ) -> Result<ConnectionKind, String> {
-    if !matches!(agent, "claude" | "codex" | "opencode" | "pi" | "gemini") {
+    if !crate::agents::IDS.contains(&agent) {
         return Err("该 Agent 尚未接入执行".into());
     }
     // Existing conversations are pinned. A different draft/default connection

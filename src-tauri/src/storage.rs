@@ -224,7 +224,7 @@ impl Store {
             });
         }
         let orders: std::collections::HashMap<_, _> =
-            ["claude", "codex", "opencode", "pi", "gemini"]
+            crate::agents::IDS
                 .into_iter()
                 .map(|agent| {
                     let ranks: std::collections::HashMap<_, _> =
@@ -484,7 +484,7 @@ impl Store {
         tx.commit().map_err(|e| e.to_string())
     }
     pub fn delete_profiles(&self, agent: &str, ids: &[String]) -> Result<()> {
-        if !matches!(agent, "claude" | "codex" | "opencode" | "pi" | "gemini") {
+        if !crate::agents::IDS.contains(&agent) {
             return Err("Agent 无效".into());
         }
         let unique: std::collections::HashSet<_> = ids.iter().collect();
@@ -706,7 +706,7 @@ impl Store {
         if !root.is_absolute() {
             return Err("聊天目录必须是绝对路径".into());
         }
-        if !matches!(agent, "codex" | "claude" | "opencode" | "pi" | "gemini") {
+        if !crate::agents::IDS.contains(&agent) {
             return Err("该 Agent 尚未接入执行".into());
         }
         let connection = match connection_id {
@@ -752,7 +752,7 @@ impl Store {
         agent: &str,
         connection_id: Option<&str>,
     ) -> Result<Session> {
-        if !matches!(agent, "codex" | "claude" | "opencode" | "pi" | "gemini") {
+        if !crate::agents::IDS.contains(&agent) {
             return Err("该 Agent 尚未接入执行".into());
         }
         self.project(project_id)?;

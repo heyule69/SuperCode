@@ -252,7 +252,7 @@ pub async fn list_models(
         catalog["source"] = source;
         return Ok(catalog);
     }
-    if matches!(agent, "opencode" | "pi" | "gemini") {
+    if matches!(agent, "opencode" | "opencode-v2" | "pi" | "gemini") {
         let mut catalog = crate::providers::catalog_models(&route.config);
         catalog["source"] = source;
         return Ok(catalog);
@@ -502,7 +502,7 @@ async fn send_inner(
             _ => state.native.for_session(session_id).shutdown().await,
         }
     }
-    if matches!(session.agent.as_str(), "opencode" | "pi" | "gemini") {
+    if matches!(session.agent.as_str(), "opencode" | "opencode-v2" | "pi" | "gemini") {
         return crate::native_agents::send(
             app,
             &session,
@@ -734,7 +734,7 @@ pub(crate) async fn interrupt_one(session_id:String,app:AppHandle)->Result<(),St
         "interrupt_requested",
         json!({"turnId":session.turn_id}),
     );
-    if matches!(session.agent.as_str(), "opencode" | "pi" | "gemini") {
+    if matches!(session.agent.as_str(), "opencode" | "opencode-v2" | "pi" | "gemini") {
         return state.native.interrupt(&session_id).await;
     }
     if session.agent == "claude" {
@@ -771,7 +771,7 @@ pub async fn respond_request(id: Value, result: Value, app: AppHandle) -> Result
     }
     let state = app.state::<AppState>();
     if id.as_str().is_some_and(|id| {
-        id.starts_with("opencode:") || id.starts_with("pi:") || id.starts_with("gemini:")
+        id.starts_with("opencode:") || id.starts_with("opencode-v2:") || id.starts_with("pi:") || id.starts_with("gemini:")
     }) {
         return state.native.respond(&app, id, result).await;
     }

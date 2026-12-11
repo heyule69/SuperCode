@@ -15,12 +15,13 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::{io::AsyncReadExt, sync::RwLock};
 
-pub const IDS: [&str; 5] = ["codex", "claude", "opencode", "pi", "gemini"];
+pub const IDS: [&str; 6] = ["codex", "claude", "opencode", "opencode-v2", "pi", "gemini"];
 pub fn name(id: &str) -> &str {
     match id {
         "codex" => "Codex",
         "claude" => "Claude Code",
-        "opencode" => "OpenCode",
+        "opencode" => "OpenCode 1",
+        "opencode-v2" => "OpenCode 2",
         "pi" => "Pi",
         "gemini" => "Antigravity CLI",
         _ => id,
@@ -114,7 +115,7 @@ fn native_paths(id: &str) -> Vec<String> {
         "codex" => [format!("@openai/codex-win32-{arch}"), format!("@openai/codex/node_modules/@openai/codex-win32-{arch}"), "@openai/codex".into()].into_iter().flat_map(|p| [format!("node_modules/{p}/vendor/{triple}/bin/codex.exe"), format!("node_modules/{p}/vendor/{triple}/codex/codex.exe")]).collect(),
         "claude" => vec!["node_modules/@anthropic-ai/claude-code/bin/claude.exe".into(), format!("node_modules/@anthropic-ai/claude-code-win32-{arch}/claude.exe"), format!("node_modules/@anthropic-ai/claude-code/node_modules/@anthropic-ai/claude-code-win32-{arch}/claude.exe")],
         "opencode" => vec!["node_modules/opencode-ai/bin/opencode.exe".into(), format!("node_modules/opencode-windows-{arch}/bin/opencode.exe"), format!("node_modules/opencode-ai/node_modules/opencode-windows-{arch}/bin/opencode.exe")],
-        "opencode-v2" => vec![format!("node_modules/@opencode/cli-windows-{arch}/bin/opencode.exe"), format!("node_modules/@opencode/cli/node_modules/@opencode/cli-windows-{arch}/bin/opencode.exe")],
+        "opencode-v2" => vec![format!("node_modules/@opencode/cli-windows-{arch}/bin/opencode.exe"), format!("node_modules/@opencode/cli/node_modules/@opencode/cli-windows-{arch}/bin/opencode.exe"), "opencode2.exe".into()],
         _ => vec![],
     }
 }
@@ -242,11 +243,6 @@ pub fn resolve(app: &AppHandle, id: &str) -> Result<Launch, String> {
     if let Some(s) = state.store.setting(&format!("agent_install_{id}"))? {
         let v: Launch = serde_json::from_str(&s).map_err(|_| "Agent 安装记录无效")?;
         if matches_agent(id, &v) {
-            return Ok(v);
-        }
-    }
-    if id == "opencode" {
-        if let Some(v) = local("opencode-v2") {
             return Ok(v);
         }
     }
@@ -381,6 +377,12 @@ pub async fn list_agents(app: AppHandle) -> Result<Vec<AgentStatus>, String> {
     Ok(result)
 }
 pub(crate) fn compatible_version(id: &str, version: &str) -> Result<(), String> {
+    if id == "opencode-v2" && !crate::agent_versions::installed_version(version).is_some_and(|v| v.major == 2) {
+        return Err("请选择官方 OpenCode 2 程序（@opencode/cli）。".into());
+    }
+    if id == "opencode" && crate::agent_versions::installed_version(version).is_some_and(|v| v.major >= 2) {
+        return Err("这是 OpenCode 2，请在 OpenCode 2 项下选择此程序。".into());
+    }
     if id == "gemini" {
         let parsed = crate::agent_versions::installed_version(version)
             .ok_or("无法识别 Antigravity CLI 版本，请修复安装后使用")?;
@@ -545,6 +547,7 @@ pub async fn install_agent(
         .await
         .map_err(|e| e.to_string())?;
         app.state::<AppState>().store.commit_agent_install(&id,&serde_json::to_string(&launch).map_err(|e|e.to_string())?,repair.unwrap_or(false))?;
+        app.state::<crate::accounts::Accounts>().invalidate(&id).await;
         // The routing configuration can remain identical after an executable update.
         // Drop warm clients while the operation gate blocks new sends.
         app.state::<AppState>().runtime.shutdown().await;
@@ -612,7 +615,8 @@ pub async fn configure_agent(
         let p = Path::new(&p).canonicalize().map_err(|_| "程序路径不存在")?;
         let launch = from_path(&id, &p, node_program().as_deref(), "configured")
             .ok_or("请选择原生程序或 Pi 的 cli.js")?;
-        capture(&launch, &["--version"], &app.state::<AppState>().data_dir).await?;
+        let version = capture(&launch, &["--version"], &app.state::<AppState>().data_dir).await?;
+        compatible_version(&id, &version)?;
         Some(serde_json::to_string(&launch).map_err(|e| e.to_string())?)
     } else {
         None
@@ -620,6 +624,7 @@ pub async fn configure_agent(
     app.state::<AppState>()
         .store
         .set_setting(&key, value.as_deref().unwrap_or("null"))?; // resolve treats null as no override below.
+    app.state::<crate::accounts::Accounts>().invalidate(&id).await;
     app.state::<AppState>().runtime.shutdown().await;
     app.state::<AppState>().claude.shutdown().await;
     app.state::<AppState>().native.shutdown().await;

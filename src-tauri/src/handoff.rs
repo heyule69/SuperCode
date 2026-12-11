@@ -53,7 +53,7 @@ pub(crate) async fn text_only(
 ) -> Result<String, String> {
     crate::magpie::require_gateway(&route.config).await?;
     crate::runtime_diagnostics::register_secrets(app, &route.config);
-    if matches!(session.agent.as_str(), "opencode" | "pi" | "gemini") {
+    if matches!(session.agent.as_str(), "opencode" | "opencode-v2" | "pi" | "gemini") {
         crate::native_agents::summary(app, session,
             &text_prompt(instructions, input), Some(route), purpose)
             .await.and_then(|s| validate_summary(&s))

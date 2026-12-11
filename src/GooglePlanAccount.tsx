@@ -8,16 +8,17 @@ const googlePlanTerms = 'https://ai.google.dev/gemini-api/terms#unpaid-services'
 const antigravityTerms = 'https://antigravity.google/docs/faq/';
 type Status = { phase: 'idle' | 'starting' | 'browser' | 'connected' | 'cancelled' } | { phase: 'failed'; message: string };
 
-export function GooglePlanAccount({ agent, current, connected, onStatus, back, updated }: {
+export function GooglePlanAccount({ agent, current, connected, setupMessage, onStatus, back, updated }: {
   agent: string;
   current: boolean;
   connected: boolean;
+  setupMessage?: string;
   onStatus: (loggedIn: boolean) => void;
   back: () => void;
   updated: () => Promise<void>;
 }) {
   const antigravity = agent === 'gemini';
-  const name = antigravity ? 'Antigravity CLI' : agent === 'opencode' ? 'OpenCode' : 'Pi';
+  const name = antigravity ? 'Antigravity CLI' : agent === 'opencode-v2' ? 'OpenCode 2' : 'Pi';
   const service = antigravity ? 'Antigravity CLI' : 'Google AI Ultra';
   const terms = antigravity ? antigravityTerms : googlePlanTerms;
   const [status, setStatus] = useState<Status>({ phase: 'idle' });
@@ -88,7 +89,7 @@ export function GooglePlanAccount({ agent, current, connected, onStatus, back, u
     : status.phase === 'browser' ? '请在浏览器完成 Google 登录。授权成功后，这里会自动更新。'
     : status.phase === 'cancelled' ? '已取消登录。'
     : loggedIn ? service + ' 已连接，可在模型菜单选择可用模型。'
-    : '在浏览器完成 Google 授权。';
+    : setupMessage ?? '在浏览器完成 Google 授权。';
   return <div className="official-accounts">
     <div className="provider-editor-heading"><button className="quiet-button" onClick={back}><ArrowLeft size={15}/>所有连接</button></div>
     <div className="official-account-heading"><span className="provider-mark"><ProviderIcon provider="google"/></span><div>
@@ -108,7 +109,7 @@ export function GooglePlanAccount({ agent, current, connected, onStatus, back, u
         {pending ? <button className="quiet-button" disabled={!attemptId || working} onClick={() => void run(async () => {
           await call('cancel_google_plan_login', { agent, attemptId });
         })}><LoaderCircle size={15} className="spin"/>取消登录</button> : <>
-          <button className={loggedIn ? 'quiet-button' : 'primary-button'} disabled={!desktop || working} onClick={() => void run(start)}><ExternalLink size={15}/>{loggedIn ? '重新登录 Google' : '使用 Google 登录'}</button>
+          <button className={loggedIn ? 'quiet-button' : 'primary-button'} disabled={!desktop || working || !!setupMessage} onClick={() => void run(start)}><ExternalLink size={15}/>{loggedIn ? '重新登录 Google' : '使用 Google 登录'}</button>
           {loggedIn ? <button className="primary-button" disabled={!desktop || working || current} onClick={() => void run(async () => {
             await call('use_official_account', { agent, accountId: null });
             await updated();

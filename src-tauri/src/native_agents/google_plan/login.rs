@@ -139,7 +139,7 @@ async fn run_login(
         if app.state::<Accounts>().get(agent, true, app).await?["loggedIn"] != true { return Err("Antigravity CLI 未确认 Google 登录。".into()); }
         return Ok(());
     }
-    let engine = if agent == "opencode" {
+    let engine = if agent == "opencode-v2" {
         "OpenCode 2"
     } else {
         "Pi"
@@ -147,6 +147,10 @@ async fn run_login(
     let launch = launch(app, agent)
         .map_err(|_| format!("未找到支持 Google AI Ultra 的 {engine}，请安装后重试。"))?;
     let cwd = &app.state::<AppState>().data_dir;
+    let version = crate::agents::capture(&launch, &["--version"], cwd).await?;
+    if !super::supports_version(agent, &version) {
+        return Err(super::setup_message(agent).into());
+    }
     let open = |url: &str| {
         app.opener()
             .open_url(url, None::<&str>)
@@ -154,7 +158,7 @@ async fn run_login(
         status.send_replace(LoginStatus::Browser);
         Ok(())
     };
-    if agent == "opencode" {
+    if agent == "opencode-v2" {
         run_opencode(&launch, cwd, open).await?;
     } else {
         run_pi(&launch, cwd, open).await?;
@@ -167,6 +171,7 @@ async fn run_login(
     }
     Ok(())
 }
+
 
 #[derive(Default)]
 struct AuthOutput {

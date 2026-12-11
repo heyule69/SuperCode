@@ -18,7 +18,7 @@ import { SelectField } from './SelectField';
 const providers = catalog as Provider[];
 const CCSwitchSettings = lazy(() => import('./CCSwitchSettings'));
 const blank: Config = { id: null, name: '', agent: 'claude', providerId: 'custom', plan: 'anthropic', protocol: 'anthropic', baseUrl: '', model: '', models: [], hasCredential: false };
-type AccountStatus = { agent: string; connectionId?: string; loggedIn: boolean; method?: string; plan?: string; error?: string | null };
+type AccountStatus = { agent: string; connectionId?: string; loggedIn: boolean; method?: string; plan?: string; setupMessage?: string; error?: string | null };
 type ConnectionTest = { target: string | null } & (
   { phase: 'pending' } | { phase: 'passed'; model: string; official: boolean } | { phase: 'failed'; detail: string }
 );
@@ -77,7 +77,7 @@ export default function ProviderSettings({ profiles, officialAgents, order, runn
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deleteIds, setDeleteIds] = useState<string[]>([]);
   const selectAll = useRef<HTMLInputElement>(null);
-  const [account, setAccount] = useState<Record<string, { loggedIn: boolean; method?: string; plan?: string }>>({});
+  const [account, setAccount] = useState<Record<string, Omit<AccountStatus, 'agent'>>>({});
   const [accountsChecking, setAccountsChecking] = useState(desktop);
   useEffect(() => {
     if (!desktop) return;
@@ -289,7 +289,7 @@ export default function ProviderSettings({ profiles, officialAgents, order, runn
   }
   function closeAccounts() { setManagingAccounts(false); setAdding(false); }
   const accountView = usesGoogleBrowserLogin(agentTab)
-    ? <GooglePlanAccount key={agentTab} agent={agentTab} current={completeIds[0] === '@official'} connected={!!account[agentTab]?.loggedIn} back={closeAccounts}
+    ? <GooglePlanAccount key={agentTab} agent={agentTab} current={completeIds[0] === '@official'} connected={!!account[agentTab]?.loggedIn} setupMessage={account[agentTab]?.setupMessage} back={closeAccounts}
         onStatus={loggedIn => setAccount(previous => ({ ...previous, [agentTab]: { loggedIn } }))}
         updated={() => updated(agentTab)}/>
     : <OfficialAccounts agent={agentTab} runningConnections={runningConnections} back={closeAccounts}

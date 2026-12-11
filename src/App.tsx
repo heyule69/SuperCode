@@ -369,6 +369,7 @@ export default function App() {
   useEffect(() => {
     let disposed = false;
     const request = ++modelRequest.current;
+    const choiceRevision = modelChoiceRevision.current;
     setModels([]); setModelCatalogRevision(''); setModelCatalogWarning(''); setModelSource(undefined); setModelSourceRevision(profileRevision);
     if (!ready || !desktop) { setLoadingModels(false); return; }
     setLoadingModels(true);
@@ -383,8 +384,11 @@ export default function App() {
       if (disposed || request !== modelRequest.current) return;
       setModels(result.data); setModelCatalogRevision(profileRevision); setModelCatalogWarning(result.warning || ''); setModelSource(result.source);
       modelLoadedAt.current = Date.now();
-      if (!session?.model && model && !result.data.some(m => m.model === model)) setEffort('');
-      setModel(previous => session?.model ? session.model : result.data.some(m => m.model === previous) ? previous : result.data.find(m => m.isDefault)?.model ?? '');
+      if (session?.model || modelChoiceRevision.current !== choiceRevision) return;
+      const incomplete = !!result.warning || result.source?.available === false;
+      if (!incomplete && model && !result.data.some(m => m.model === model)) setEffort('');
+      setModel(previous => previous && (incomplete || result.data.some(m => m.model === previous))
+        ? previous : result.data.find(m => m.isDefault)?.model ?? '');
     })().catch(e => { if (!disposed && request === modelRequest.current) report(e); }).finally(() => { if (!disposed && request === modelRequest.current) setLoadingModels(false); });
     return () => { disposed = true; };
   }, [profileRevision, ready]);
@@ -798,7 +802,7 @@ export default function App() {
     if (command === '/permissions') { document.querySelector<HTMLButtonElement>('[aria-label="权限模式"]')?.click(); setInput(''); return; }
     if (command === '/status') { await inspectRuntime(); setCommandMessage(`${agentName} · ${statusText[session?.status ?? 'idle']} · ${activeProfile?.name ?? (officialAgents.includes(agentId) ? '官方账号' : '本机 CLI 配置')} · ${model || '默认模型'}`); setInput(''); return; }
     if (command === '/help') { setCommandMessage(commandMatches('/', agentId, nativeCommands, skillCatalog.skills).map(c => `${c.name} — ${c.skill ? '技能 · ' : ''}${c.detail}`).join('\n')); setInput(''); return; }
-    if ((agentId === 'claude' || ['opencode', 'pi', 'gemini'].includes(agentId) && command !== '/compact' && !slashCommands.some(c => c.name === command && (!c.agent || c.agent === agentId))) && commandMatches('/', agentId, nativeCommands).some(c => c.name === command)) {
+    if ((agentId === 'claude' || ['opencode', 'opencode-v2', 'pi', 'gemini'].includes(agentId) && command !== '/compact' && !slashCommands.some(c => c.name === command && (!c.agent || c.agent === agentId))) && commandMatches('/', agentId, nativeCommands).some(c => c.name === command)) {
       if (!desktop) { setError('原生命令需要在桌面版运行。'); return; }
       const flight = beginSending();
       try {
@@ -810,7 +814,7 @@ export default function App() {
       } catch (e) { report(e); } finally { flight.finish(); }
       return;
     }
-    if (command === '/compact' && ['opencode', 'pi'].includes(agentId)) {
+    if (command === '/compact' && ['opencode', 'opencode-v2', 'pi'].includes(agentId)) {
       if (!sessionId || !desktop) { setError('先发送一条消息，再压缩上下文。'); return; }
       const flight = beginSending();
       try { await call('compact_session_context', { sessionId }); setInput(''); await refresh(); await loadMessages(sessionId); }
@@ -881,11 +885,13 @@ export default function App() {
     if (option.connectionId === connectionId && option.model === model) { if (!sessionId) setDraftConnectionId(connectionId); rememberModel(connectionId, model, effort); return; }
     setConfiguring(true);
     setHandoffTarget(option.source.providerName || option.displayName);
-    modelRequest.current++;
-    setLoadingModels(false);
+    const changesConnection = option.connectionId !== connectionId;
     try {
       if (!sessionId) {
-        setDraftConnectionId(option.connectionId); setModel(option.model); setModelSource(option.source); setModels([]); setModelCatalogRevision(''); setUsage(undefined);
+        if (changesConnection) {
+          modelRequest.current++; setDraftConnectionId(option.connectionId); setModels([]); setModelCatalogRevision('');
+        } else setDraftConnectionId(connectionId);
+        setModel(option.model); setModelSource(option.source); setUsage(undefined);
         setEffort(option.defaultReasoningEffort ?? ''); setServiceTier('');
         rememberModel(option.connectionId, option.model, option.defaultReasoningEffort ?? '', '');
         return;
@@ -894,7 +900,10 @@ export default function App() {
       const saved = await call<Session>('switch_session_model', { sessionId: id, connectionId: option.connectionId, model: option.model });
       if (current.current.sessionId === id) {
         current.current.nativeId = saved.nativeId;
-        setModel(saved.model ?? option.model); setModels([]); setModelCatalogRevision(''); setModelSource(option.source); setUsage(undefined);
+        if (changesConnection) {
+          modelRequest.current++; setLoadingModels(false); setModels([]); setModelCatalogRevision('');
+        }
+        setModel(saved.model ?? option.model); setModelSource(option.source); setUsage(undefined);
         setEffort(option.defaultReasoningEffort ?? ''); setServiceTier('');
         rememberModel(option.connectionId, saved.model ?? option.model, option.defaultReasoningEffort ?? '', '');
         await loadMessages(id);
@@ -1178,7 +1187,7 @@ export default function App() {
             <button type="button" className={`composer-chip linkage-entry${linkage.enabled?' enabled':''}`} aria-label="联动设置" aria-haspopup="dialog" aria-expanded={linkageOpen} title={linkage.error||'Agent 联动'} onClick={()=>setLinkageOpen(true)}><Link2 size={14}/><span>{linkage.enabled?'联动中':'联动'}</span></button>
           </div><div className="composer-right">
             <AgentMenu value={agentId} agents={agents} busy={configuring} choose={switchAgent}/>
-            <ModelMenu codexRevision={agents.find(agent => agent.id === 'codex')?.path ?? ''} value={model} models={modelSourceRevision === profileRevision ? models : []} catalogLoaded={modelCatalogRevision === profileRevision} catalogWarning={modelCatalogRevision === profileRevision ? modelCatalogWarning : ''} profiles={profiles} activeProfile={activeProfile} connectionId={connectionId} order={connectionOrder} source={currentModelSource} busy={busy || configuring} loading={loadingModels} agent={agentId} choose={chooseModel} reload={force => void loadModels(force)} manage={() => {setProviderSettingsAgent(agentId);setSettingsTab('providers');openSettings();}} effort={effort} setEffort={chooseEffort} serviceTier={serviceTier} setServiceTier={chooseServiceTier} hasConversation={!!session?.nativeId} />
+            <ModelMenu selectionScope={draftKey.current} codexRevision={agents.find(agent => agent.id === 'codex')?.path ?? ''} value={model} models={modelSourceRevision === profileRevision ? models : []} catalogLoaded={modelCatalogRevision === profileRevision} catalogWarning={modelCatalogRevision === profileRevision ? modelCatalogWarning : ''} profiles={profiles} activeProfile={activeProfile} connectionId={connectionId} order={connectionOrder} source={currentModelSource} busy={busy || configuring} loading={loadingModels} agent={agentId} choose={chooseModel} reload={force => void loadModels(force)} manage={() => {setProviderSettingsAgent(agentId);setSettingsTab('providers');openSettings();}} effort={effort} setEffort={chooseEffort} serviceTier={serviceTier} setServiceTier={chooseServiceTier} hasConversation={!!session?.nativeId} />
             <button className={`send-button${stopMode ? ' stop-button' : ''}`} type={stopMode ? 'button' : 'submit'} disabled={stopMode ? !session?.turnId && !linkage.state.active || stopping : configuring || !hasDraft || sending || importingImages || followupEditor.busy} onClick={stopMode ? event=>{event.preventDefault();void stop();} : undefined} aria-label={stopMode ? '停止生成' : followupEditor.editingId ? '发送修改' : busy && hasDraft ? '加入队列' : '发送消息'} title={stopMode ? '停止生成' : followupEditor.editingId ? '发送修改，保留原来的顺序' : busy && hasDraft ? '加入队列，当前任务完成后发送' : '发送消息'}>{stopMode ? <Square size={14} fill="currentColor" /> : <ArrowUp size={18} />}</button></div></div>
         </form><div className="composer-footnote"><span /><div>{showPlatformQuota ? <PlatformUsageIndicator key={`${agentId}:${connectionId}`} agent={agentId} connectionId={agentId === 'codex' && connectionId === '@local' ? '@official' : connectionId} revision={quotaRevision} source={quotaSource} openStats={() => {setSettingsTab('quota');openSettings();}} /> : null}<UsageIndicator key={`${sessionId}:${agentId}:${connectionId}:${model}`} usage={usage} contextWindow={contextFallbackWindow} /><span>{prefs.enterSend ? 'Enter 发送' : 'Ctrl Enter 发送'} · Shift Enter 换行</span></div></div>
       </div>
@@ -1212,7 +1221,7 @@ export default function App() {
     </SettingsPage> : null}
 
     {modal === 'project' ? <ProjectCreateDialog close={() => setModal(null)} create={createProject} fallback={textarea}/> : modal ? <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !modalWorking) setModal(null); }}><section className="modal" ref={modalElement} tabIndex={-1} role="dialog" aria-modal="true" aria-label={modal === 'search' ? '搜索会话' : modal === 'rename' ? '会话设置' : '添加模型供应商'}><div className="modal-header"><h2>{modal === 'search' ? '搜索会话' : modal === 'rename' ? '会话设置' : '添加模型供应商'}</h2><button className="icon-button" title="关闭" disabled={modalWorking} onClick={() => setModal(null)}><X size={18}/></button></div>
-      {modal === 'provider' ? <><p>{agents.find(a=>a.id===providerRequiredAgent)?.name ?? (({claude:'Claude Code',codex:'Codex',opencode:'OpenCode',pi:'Pi',gemini:'Antigravity CLI'} as Record<string,string>)[providerRequiredAgent] ?? providerRequiredAgent)} 当前对话没有可用的连接。请先添加模型供应商，再发送消息。</p><div className="modal-actions"><button type="button" className="quiet-button" onClick={()=>setModal(null)}>取消</button><button type="button" className="primary-button" onClick={()=>{setProviderSettingsAgent(providerRequiredAgent);setSettingsTab('providers');openSettings();}}>去添加</button></div></> : null}
+      {modal === 'provider' ? <><p>{agents.find(a=>a.id===providerRequiredAgent)?.name ?? (({claude:'Claude Code',codex:'Codex',opencode:'OpenCode 1','opencode-v2':'OpenCode 2',pi:'Pi',gemini:'Antigravity CLI'} as Record<string,string>)[providerRequiredAgent] ?? providerRequiredAgent)} 当前对话没有可用的连接。请先添加模型供应商，再发送消息。</p><div className="modal-actions"><button type="button" className="quiet-button" onClick={()=>setModal(null)}>取消</button><button type="button" className="primary-button" onClick={()=>{setProviderSettingsAgent(providerRequiredAgent);setSettingsTab('providers');openSettings();}}>去添加</button></div></> : null}
       {modalError ? <div className="error-banner modal-error" role="alert">{modalError}</div> : null}
       {modal === 'search' ? <><SearchField className="search-field" value={search} onValueChange={setSearch} placeholder="搜索项目或会话…" aria-label="搜索项目或会话"/><div className="search-results">{shownProjects.map(p => <div key={p.id}><button onClick={() => { selectProject(p); setModal(null); }}><Folder size={16} /><strong>{p.name}</strong></button>{sessions.filter(s => s.projectId === p.id && s.title.toLowerCase().includes(search.toLowerCase())).map(s => <button key={s.id} onClick={() => void selectSession(s)}><MessageSquare size={15} /><span>{s.title}</span></button>)}</div>)}{sessions.filter(s => !s.projectId && s.title.toLowerCase().includes(search.toLowerCase())).map(s => <button key={s.id} onClick={() => void selectSession(s)}><MessageSquare size={15}/><span>{s.title}</span></button>)}{!shownProjects.length && !sessions.some(s => !s.projectId && s.title.toLowerCase().includes(search.toLowerCase())) ? <p className="muted">没有找到匹配的会话。</p> : null}</div></> : null}
       {modal === 'rename' ? <><form onSubmit={e => { e.preventDefault(); void saveRename(); }}><label htmlFor="rename">会话名称</label><input id="rename" value={rename} onChange={e => setRename(e.target.value)} maxLength={100} /><div className="modal-actions"><button type="button" className="quiet-button" disabled={busy || modalWorking} onClick={() => void archive()}>归档会话</button><button className="primary-button" disabled={!rename.trim() || modalWorking}>{modalWorking ? '保存中…' : '保存'}</button></div></form></> : null}

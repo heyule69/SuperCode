@@ -23,6 +23,14 @@
       "note": "The adapter's explicitly audited concurrency reference and controlled ACP peers cover this release. This does not assert real model, provider, or desktop execution."
     },
     {
+      "id": "opencode-v2",
+      "referenceVersion": "2.5.1",
+      "coveredVersions": [],
+      "unsupportedBelow": "2.0.0",
+      "fixtureTests": ["native_agents::google_plan::login::tests::opencode_login_opens_the_url_emitted_by_the_original_process"],
+      "note": "The login fixture uses a controlled CLI process. No real account or paid model request is asserted."
+    },
+    {
       "id": "pi",
       "coveredVersions": [],
       "unsupportedBelow": "1.0.0",

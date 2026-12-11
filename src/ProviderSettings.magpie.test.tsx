@@ -9,7 +9,7 @@ vi.mock('./api',()=>({desktop:true,call:mocks.call}));
 let root:Root,node:HTMLDivElement;
 const existing:AgentProfile={id:'custom',agent:'claude',name:'原来的连接',model:'saved',hasCredential:true,current:true};
 const models=Array.from({length:5000},(_,i)=>`vendor/model-${String(i).padStart(4,'0')}`);
-const managed=()=>['claude','codex','opencode','pi','gemini'].map(agent=>({id:`magpie:${agent}`,agent,name:'Magpie',model:models[0],models,hasCredential:true,current:true,providerId:'magpie',source:'magpie'} satisfies AgentProfile));
+const managed=()=>['claude','codex','opencode','opencode-v2','pi','gemini'].map(agent=>({id:`magpie:${agent}`,agent,name:'Magpie',model:models[0],models,hasCredential:true,current:true,providerId:'magpie',source:'magpie'} satisfies AgentProfile));
 const menu=()=>document.querySelector<HTMLElement>('[role="menu"][aria-label="连接工具"]')!;
 const menuButton=(label:string)=>[...menu().querySelectorAll<HTMLButtonElement>('button')].find(b=>b.querySelector('strong')?.textContent===label)!;
 const rowButton=(id:string)=>node.querySelector<HTMLButtonElement>('[data-connection-id="'+id+'"] .saved-provider')!;
@@ -42,7 +42,7 @@ it('distinguishes saved model counts from the current gateway state without auto
 });
 it('places Magpie in the toolbar and removes its API preset from every Agent picker',async()=>{
  await render();expect(trigger()).toBeTruthy();
- for(const agent of ['claude','codex','opencode','pi','gemini']){
+ for(const agent of ['claude','codex','opencode','opencode-v2','pi','gemini']){
   await act(async()=>node.querySelector<HTMLButtonElement>(`#providers-${agent}-tab`)!.click());
   await act(async()=>[...node.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='添加连接')!.click());
   expect([...node.querySelectorAll('.provider-preset strong')].map(n=>n.textContent)).not.toContain('Magpie');

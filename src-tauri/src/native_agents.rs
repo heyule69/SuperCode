@@ -31,7 +31,7 @@ fn init() -> Value {
     json!({"protocolVersion":1,"clientInfo":{"name":"SuperCode","version":env!("CARGO_PKG_VERSION")},"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false}})
 }
 fn is_acp(agent: &str) -> bool {
-    matches!(agent, "opencode" | "gemini")
+    matches!(agent, "opencode" | "opencode-v2" | "gemini")
 }
 fn validate_acp(agent: &str, initialized: &Value) -> Result<(), String> {
     if initialized["protocolVersion"] != 1 {
@@ -39,6 +39,11 @@ fn validate_acp(agent: &str, initialized: &Value) -> Result<(), String> {
             "{} ACP 版本不兼容，请更新",
             crate::agents::name(agent)
         ));
+    }
+    if matches!(agent, "opencode" | "opencode-v2") {
+        if let Some(version) = initialized["agentInfo"]["version"].as_str() {
+            crate::agents::compatible_version(agent, version)?;
+        }
     }
     if agent == "gemini" && initialized["agentInfo"]["name"].as_str().is_some_and(|name| name.to_ascii_lowercase().contains("antigravity")) {
         return antigravity::validate(initialized);
@@ -66,7 +71,7 @@ pub async fn probe_cancel(
         crate::agents::compatible_version(agent, &version)?;
     }
     match agent {
-        "opencode" | "gemini" | "pi" | "codex" => {
+        "opencode" | "opencode-v2" | "gemini" | "pi" | "codex" => {
             let pi = agent == "pi";
             let mut env = vec![];
             let args = if agent == "gemini" && antigravity::is_launch(launch) {
@@ -933,7 +938,7 @@ async fn start_configured(
         env.push(("SUPERCODE_SESSION_ID".into(), session.id.clone()));
     }
     let mut args = vec![];
-    if agent == "opencode" {
+    if matches!(agent, "opencode" | "opencode-v2") {
         args.push("acp".into());
         if config["official"] == true {
             env.push(("OPENCODE_CONFIG_CONTENT".into(), google_plan::opencode_config(&config, permission).to_string()));
@@ -1187,14 +1192,15 @@ async fn probe_completion(
             .to_owned();
         if config["_antigravity"] == true {
             antigravity::configure_session(client, &id, &session, "summary", Some(&wire), None).await?;
+        } else if agent == "opencode-v2" {
+            probe_request(client, events, "session/set_config_option", json!({"sessionId":id,"configId":"model","value":format!("supercode/{wire}")})).await?;
         } else {
-        probe_request(
-            client,
-            events,
-            "session/set_model",
-            json!({"sessionId":id,"modelId":if agent=="gemini" {wire.clone()}else{format!("supercode/{wire}")}}),
-        )
-        .await?;
+            probe_request(
+                client,
+                events,
+                "session/set_model",
+                json!({"sessionId":id,"modelId":if agent=="gemini" {wire.clone()}else{format!("supercode/{wire}")}}),
+            ).await?;
         }
         id
     } else {
@@ -1214,7 +1220,7 @@ async fn probe_completion(
     let prompt = "Reply only OK. Do not use tools.";
     let (method, params) = match agent {
         "pi" => ("prompt", json!({"message":prompt,"images":[]})),
-        "opencode" | "gemini" => (
+        "opencode" | "opencode-v2" | "gemini" => (
             "session/prompt",
             json!({"sessionId":native,"prompt":[{"type":"text","text":prompt}]}),
         ),
@@ -1586,7 +1592,7 @@ pub async fn send(
                 client
                     .request("set_model", json!({"provider":provider,"modelId":id}), 30)
                     .await?;
-            } else if s.agent == "opencode" && (config["official"] == true || defaults["configOptions"].as_array().is_some_and(|options| options.iter().any(|option| option["id"] == "model"))) {
+            } else if s.agent == "opencode-v2" || s.agent == "opencode" && defaults["configOptions"].as_array().is_some_and(|options| options.iter().any(|option| option["id"] == "model")) {
                 client.request("session/set_config_option", json!({"sessionId":native,"configId":"model","value":model}), 30).await?;
             } else {
                 client
@@ -1972,7 +1978,7 @@ pub async fn summary(
         if let Some(model)=session.model.as_deref().filter(|_| config["_antigravity"] != true) {
             let model=if session.agent=="gemini" {wire_model(&config,model)}else if config["baseUrl"].is_string(){format!("supercode/{}",wire_model(&config,model))}else{model.to_owned()};
             if session.agent=="pi" { let(p,id)=model.split_once('/').ok_or("Pi 模型缺少供应商")?;summary_request(&client,&mut rx,"set_model",json!({"provider":p,"modelId":id})).await?; }
-            else if session.agent == "opencode" && config["official"] == true {
+            else if session.agent == "opencode-v2" {
                 summary_request(&client, &mut rx, "session/set_config_option", json!({"sessionId":native,"configId":"model","value":model})).await?;
             }
             else { summary_request(&client,&mut rx,"session/set_model",json!({"sessionId":native,"modelId":model})).await?; }

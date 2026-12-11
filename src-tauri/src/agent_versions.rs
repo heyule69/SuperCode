@@ -45,6 +45,7 @@ pub fn package_name(id: &str) -> Result<&'static str, String> {
         "codex" => Ok("@openai/codex"),
         "claude" => Ok("@anthropic-ai/claude-code"),
         "opencode" => Ok("opencode-ai"),
+        "opencode-v2" => Ok("@opencode/cli"),
         "pi" => Ok("@earendil-works/pi-coding-agent"),
         "gemini" => Ok("@google/gemini-cli"),
         _ => Err("Agent 无效".into()),
@@ -169,6 +170,13 @@ pub async fn check_agent_updates(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opencode_editions_have_independent_official_packages() {
+        assert_eq!(package_spec("opencode", "1.19.6").unwrap(), "opencode-ai@1.19.6");
+        assert_eq!(package_spec("opencode-v2", "2.5.1").unwrap(), "@opencode/cli@2.5.1");
+        assert!(metadata_version("opencode-v2", &json!({"name":"opencode-ai","version":"1.19.6"})).is_err());
+    }
     use serde_json::json;
     #[test]
     fn release_versions_are_pinned_to_allowlisted_packages() {

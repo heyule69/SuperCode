@@ -18,7 +18,7 @@ function claudeEfforts(model: Model, source?: ModelSource): string[] | undefined
 export function modelReasoningEfforts(agent: string, model?: Model, source?: ModelSource): string[] {
   if (!model) return [];
   // These ACP adapters do not currently send an effort/config-option request.
-  if (agent === 'opencode' || agent === 'gemini') return [];
+  if (agent === 'opencode' || agent === 'opencode-v2' || agent === 'gemini') return [];
   const declared = model.supportedReasoningEfforts?.map(level => level.reasoningEffort);
   const published = agent === 'claude' ? claudeEfforts(model, source) : undefined;
   const transport = agent === 'claude' ? ['low', 'medium', 'high', 'xhigh', 'max']
@@ -28,7 +28,7 @@ export function modelReasoningEfforts(agent: string, model?: Model, source?: Mod
 }
 
 export function modelReasoningKnown(agent: string, model: Model, source?: ModelSource): boolean {
-  return ['opencode', 'gemini'].includes(agent) || model.supportedReasoningEfforts !== undefined
+  return ['opencode', 'opencode-v2', 'gemini'].includes(agent) || model.supportedReasoningEfforts !== undefined
     || agent === 'claude' && claudeEfforts(model, source) !== undefined;
 }
 

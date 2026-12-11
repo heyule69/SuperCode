@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 type Result<T> = std::result::Result<T, String>;
 const REVISION: &str = "magpie_revision";
-const AGENTS: [&str; 5] = ["claude", "codex", "opencode", "pi", "gemini"];
+const AGENTS: [&str; 6] = ["claude", "codex", "opencode", "opencode-v2", "pi", "gemini"];
 pub(crate) fn managed(profile: &Profile) -> bool {
     profile.config["providerId"] == "magpie" && profile.config["source"] == "magpie"
 }
@@ -165,7 +165,7 @@ impl Store {
                 }
                 continue; // Never reset a saved model or mutate a running connection.
             }
-            // Build and seal one route at a time; do not clone a large catalog five times in memory.
+            // Build and seal one route at a time to bound memory use.
             let mut profile = providers::make_profile(settings(agent, base, models), None)?;
             crate::storage::ensure_connection_idle(&tx, &profile.id)?;
             profile.config["source"] = json!("magpie");
@@ -513,7 +513,7 @@ mod tests {
                     &json!({})
                 )
                 .unwrap(),
-            5
+            AGENTS.len()
         );
     }
     fn ordinary(id: &str, agent: &str) -> Profile {
@@ -545,7 +545,7 @@ mod tests {
             store
                 .add_magpie(0, "http://127.0.0.1:3425", &models(), &metadata)
                 .unwrap(),
-            5
+            AGENTS.len()
         );
         for agent in AGENTS {
             let p = store
@@ -563,7 +563,7 @@ mod tests {
                 .contains("只支持添加或移除"));
             assert_eq!(
                 p.config["baseUrl"],
-                if matches!(agent, "codex" | "opencode" | "pi") {
+                if matches!(agent, "codex" | "opencode" | "opencode-v2" | "pi") {
                     "http://127.0.0.1:3425/v1"
                 } else {
                     "http://127.0.0.1:3425"
@@ -627,7 +627,7 @@ mod tests {
             .save_message("saved", &chat.id, "user", "保留聊天", "message", &json!({}))
             .unwrap();
         store.bind_native(&chat.id,"old-magpie-native").unwrap();
-        assert_eq!(store.remove_magpie().unwrap(), 5);
+        assert_eq!(store.remove_magpie().unwrap(), AGENTS.len());
         assert_eq!(store.connection_orders().unwrap(), before);
         assert_eq!(store.messages(&chat.id, None).unwrap()[0].text, "保留聊天");
         assert_eq!(
@@ -657,11 +657,11 @@ mod tests {
         for status in ["starting", "running", "waiting"] {
             store.set_status(&chat.id, status, None).unwrap();
             assert!(store.remove_magpie().is_err());
-            assert_eq!(store.profiles().unwrap().len(), 5);
+            assert_eq!(store.profiles().unwrap().len(), AGENTS.len());
             assert_eq!(store.magpie_revision().unwrap(), 1);
         }
         store.set_status(&chat.id, "idle", None).unwrap();
-        assert_eq!(store.remove_magpie().unwrap(), 5);
+        assert_eq!(store.remove_magpie().unwrap(), AGENTS.len());
     }
     #[test]
     fn stale_add_cannot_override_a_newer_window() {
@@ -670,7 +670,7 @@ mod tests {
         assert!(store
             .add_magpie(0, "http://127.0.0.1:9000", &models(), &json!({}))
             .is_err());
-        assert_eq!(store.profiles().unwrap().len(), 5);
+        assert_eq!(store.profiles().unwrap().len(), AGENTS.len());
     }
     #[test]
     fn settings_are_read_only_bounded_utf8_and_follow_the_actual_port() {
@@ -774,7 +774,7 @@ mod tests {
         assert_eq!(models.len(), 5000);
         assert!(!metadata.to_string().contains("not-copied"));
         let store = store();
-        assert_eq!(store.add_magpie(0, &base, &models, &metadata).unwrap(), 5);
+        assert_eq!(store.add_magpie(0, &base, &models, &metadata).unwrap(), AGENTS.len());
         for p in store.profiles().unwrap() {
             assert_eq!(providers::model_ids(&p.config).len(), 5000);
             assert_eq!(

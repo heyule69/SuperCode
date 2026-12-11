@@ -125,7 +125,7 @@ pub fn model_source(config: &Value, agent: &str, connection_name: Option<&str>) 
     if agent == "gemini" && config["official"] == true {
         return json!({"providerId":"google","providerName":"Google","connectionName":"Antigravity 官方账号","mark":"G"});
     }
-    if matches!(agent, "opencode" | "pi") && configured_base_url(config).is_none() {
+    if matches!(agent, "opencode" | "opencode-v2" | "pi") && configured_base_url(config).is_none() {
         return json!({"providerId":"custom","providerName":"本机模型配置","connectionName":connection_name.unwrap_or("本机配置"),"mark":if agent=="pi"{"P"}else{"O"}});
     }
     let base = configured_base_url(config);
@@ -827,7 +827,7 @@ fn validate_protocol(s: &Settings, previous: Option<&Profile>) -> Result<(), Str
         }
         "codex" => s.protocol == "responses",
         "gemini" => s.protocol == "gemini",
-        "opencode" | "pi" => true,
+        "opencode" | "opencode-v2" | "pi" => true,
         _ => false,
     };
     if !supported {
@@ -1416,7 +1416,7 @@ fn validate_plan_test_engine(agent: &str, protocol: &str) -> Result<(), String> 
     match (agent, protocol) {
         ("claude", "anthropic")
         | ("codex", "responses")
-        | ("opencode" | "pi", "anthropic" | "chat" | "responses" | "gemini")
+        | ("opencode" | "opencode-v2" | "pi", "anthropic" | "chat" | "responses" | "gemini")
         | ("gemini", "gemini") => Ok(()),
         ("claude", _) => Err(
             "Claude Code 的套餐测试需要 Anthropic Messages 协议，请检查此连接的 API 协议".into(),

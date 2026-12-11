@@ -30,10 +30,10 @@ export function commandMatches(input: string, agent: string, native: string[] = 
     while (commands.some(c => c.name === command)) command = `${unique}:${suffix++}`;
     commands.push({ name: command, detail: skill.description || '使用此技能', arguments: '任务内容', skill });
   }
-  if (['claude', 'opencode', 'pi', 'gemini'].includes(agent)) for (const name of native) {
+  if (['claude', 'opencode', 'opencode-v2', 'pi', 'gemini'].includes(agent)) for (const name of native) {
     const command = `/${name}`;
     if (agent === 'gemini' && command === '/compact') continue;
-    if (/^\/[\w:-]+$/.test(command) && !commands.some(c => c.name === command)) commands.push({ name: command, detail: `本机 ${({ claude: 'Claude', opencode: 'OpenCode', pi: 'Pi', gemini: 'Antigravity CLI' } as Record<string,string>)[agent]} 提供的命令` });
+    if (/^\/[\w:-]+$/.test(command) && !commands.some(c => c.name === command)) commands.push({ name: command, detail: `本机 ${({ claude: 'Claude', opencode: 'OpenCode 1', 'opencode-v2': 'OpenCode 2', pi: 'Pi', gemini: 'Antigravity CLI' } as Record<string,string>)[agent]} 提供的命令` });
   }
   return commands.filter(c => c.name.startsWith(input.toLowerCase()));
 }

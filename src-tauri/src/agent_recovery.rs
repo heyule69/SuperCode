@@ -98,6 +98,7 @@ fn package_matches(id: &str, name: &str) -> bool {
                 || name.starts_with("@anthropic-ai/claude-code-win32-")
         }
         "opencode" => name == "opencode-ai" || name.starts_with("opencode-windows-"),
+        "opencode-v2" => name == "@opencode/cli" || name.starts_with("@opencode/cli-windows-"),
         "pi" => matches!(
             name,
             "@earendil-works/pi-coding-agent" | "@mariozechner/pi-coding-agent"
@@ -408,6 +409,7 @@ pub async fn rollback_agent(id: String, app: AppHandle) -> Result<Vec<AgentStatu
     }
     let record = rollback_record(&state.store, &state.data_dir, &id)?;
     state.store.restore_agent_configuration(&id, &record)?;
+    app.state::<crate::accounts::Accounts>().invalidate(&id).await;
     state.runtime.shutdown().await;
     state.claude.shutdown().await;
     state.native.shutdown().await;

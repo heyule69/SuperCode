@@ -272,12 +272,15 @@ impl Store {
         let config = if let Some(profile) = &profile {
             profile.config.clone()
         } else if id == OFFICIAL {
+            if !supports_official(agent) {
+                return Err("此 Agent 不支持官方账号连接".into());
+            }
             json!({"official":true,"env":{}})
         } else if agent == "claude" {
             crate::ccswitch::local_claude_configuration()?
         } else if agent == "codex" {
             json!({"config":crate::process::read_codex_config()?})
-        } else if matches!(agent, "opencode" | "pi" | "gemini") {
+        } else if matches!(agent, "opencode" | "opencode-v2" | "pi" | "gemini") {
             json!({"native":true})
         } else {
             return Err("Agent 尚未接入".into());

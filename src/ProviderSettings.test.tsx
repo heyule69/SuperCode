@@ -45,7 +45,7 @@ it('counts only configured suppliers and confirmed official logins, with no CLI 
 });
 it('starts Google sign-in with one button and reads its result automatically', async () => {
   const updated = vi.fn(async () => {});
-  for (const agent of ['opencode', 'pi', 'gemini']) {
+  for (const agent of ['opencode-v2', 'pi', 'gemini']) {
     const title = agent === 'gemini' ? 'Antigravity CLI' : 'Google AI Ultra';
     mocks.call.mockImplementation(async method => {
       if (method === 'start_google_plan_login') return 'attempt';
@@ -78,11 +78,13 @@ it('shows the browser handoff and cancels the pending attempt when leaving the G
   await render();
   await act(async () => tab('opencode').click());
   await act(async () => button('添加连接').click());
+  expect(providerCard('Google AI Ultra')).toBeUndefined();
+  await act(async () => tab('opencode-v2').click());
   await act(async () => providerCard('Google AI Ultra').click());
   await act(async () => button('使用 Google 登录').click());
   expect(node.querySelector('[role="status"]')?.textContent).toContain('在浏览器完成 Google 登录');
   await act(async () => button('所有连接').click());
-  expect(mocks.call).toHaveBeenCalledWith('cancel_google_plan_login', { agent: 'opencode', attemptId: 'pending-attempt' });
+  expect(mocks.call).toHaveBeenCalledWith('cancel_google_plan_login', { agent: 'opencode-v2', attemptId: 'pending-attempt' });
 });
 it('passes the active Agent to CC Switch import and switches its scope with the provider tab',async()=>{
   const original=mocks.call.getMockImplementation()!;
@@ -101,7 +103,7 @@ it('passes the active Agent to CC Switch import and switches its scope with the 
   for (const agent of ['opencode', 'pi']) {
     await act(async()=>tab(agent).click());
     expect(mocks.call).toHaveBeenLastCalledWith('scan_ccswitch',{path,agent});
-    expect(node.querySelector('.provider-picker-heading h3')?.textContent).toBe(`CC Switch 导入 · ${agent==='pi'?'Pi':'OpenCode'}`);
+    expect(node.querySelector('.provider-picker-heading h3')?.textContent).toBe(`CC Switch 导入 · ${agent==='pi'?'Pi':'OpenCode 1'}`);
     expect(node.querySelector('.cc-source-list')?.textContent).toContain(`${agent} 专用配置`);
     expect(button('导入所选 (1)').disabled).toBe(false);
   }

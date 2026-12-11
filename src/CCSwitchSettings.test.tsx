@@ -80,7 +80,7 @@ it.each(['opencode', 'pi'])('does not offer another Agent configuration when %s 
   expect(node.querySelector('.cc-list-toolbar')?.textContent).toContain('已选 0 / 0');
   expect(button('导入全部').disabled).toBe(true);
   expect(button('导入所选 (0)').disabled).toBe(true);
-  expect(node.querySelector('.cc-source-list')?.textContent).toContain(`暂无 ${agent === 'pi' ? 'Pi' : 'OpenCode'} 可导入连接`);
+  expect(node.querySelector('.cc-source-list')?.textContent).toContain(`暂无 ${agent === 'pi' ? 'Pi' : 'OpenCode 1'} 可导入连接`);
 });
 
 it('keeps the database across Agent switches, resets selection, and ignores a delayed scan from the previous tab', async () => {

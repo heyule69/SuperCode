@@ -233,7 +233,7 @@ const TurnView = memo(function TurnView({ turn, lifecycle, pendingLabel, agentNa
   }
   return <div className="conversation-turn" data-conversation-turn={turn.id}>
     {turn.user ? <MessageView message={turn.user} openFile={openFile} /> : null}
-    {turn.items.length || marker || generating ? <section className="assistant-turn" aria-label={`${agentName} 回复`}>
+    {turn.items.length || marker || generating ? <section className="assistant-turn" data-running={generating || undefined} aria-label={`${agentName} 回复`}>
       {presentation.completed ? <div className="turn-process-header">
           {process.length && processDisplay === 'collapsible' ? <button type="button" className="turn-process-toggle" aria-label="执行过程" aria-expanded={processOpen} aria-controls={`process-${turn.id}`} onClick={() => setExpandedProcess(processOpen ? null : processKey)}>{summary}<ChevronRight size={15} className={processOpen ? 'expanded' : ''}/></button> : <div className="turn-process-label">{summary}</div>}
         </div> : null}

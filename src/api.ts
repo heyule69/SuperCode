@@ -20,7 +20,8 @@ const defaultPreview: Bootstrap = {
   agents: [
     { id: 'codex', name: 'Codex', installed: false, connected: true, path: null },
     { id: 'claude', name: 'Claude Code', installed: false, connected: true, path: null },
-    { id: 'opencode', name: 'OpenCode', installed: false, connected: false, path: null },
+    { id: 'opencode', name: 'OpenCode 1', installed: false, connected: false, path: null },
+    { id: 'opencode-v2', name: 'OpenCode 2', installed: false, connected: false, path: null },
     { id: 'pi', name: 'Pi', installed: false, connected: false, path: null },
     { id: 'gemini', name: 'Antigravity CLI', installed: false, connected: false, path: null },
   ],

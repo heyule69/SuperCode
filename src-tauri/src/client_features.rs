@@ -65,7 +65,7 @@ pub fn validate_permission(agent: &str, mode: &str) -> Result<(), String> {
             mode,
             "read" | "ask" | "strict" | "auto" | "edit" | "deny" | "full"
         ),
-        "opencode" | "pi" => matches!(mode, "read" | "ask" | "strict" | "full"),
+        "opencode" | "opencode-v2" | "pi" => matches!(mode, "read" | "ask" | "strict" | "full"),
         "gemini" => matches!(mode, "read" | "ask" | "full"),
         _ => false,
     };

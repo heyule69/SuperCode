@@ -15,6 +15,9 @@ pub struct Accounts {
     checks: [Mutex<()>; 5],
 }
 impl Accounts {
+    pub(crate) async fn invalidate(&self, agent: &str) {
+        self.cache.lock().await.remove(&format!("{agent}:native"));
+    }
     pub(crate) async fn get(
         &self,
         agent: &str,
@@ -34,7 +37,7 @@ impl Accounts {
             "codex" => 0,
             "claude" => 1,
             "gemini" => 2,
-            "opencode" if account_id.is_none() => 3,
+            "opencode-v2" if account_id.is_none() => 3,
             "pi" if account_id.is_none() => 4,
             _ => return Err("不支持此 Agent 的官方账号".into()),
         };
@@ -64,6 +67,9 @@ pub async fn list_provider_accounts(
 ) -> Result<Vec<Value>, String> {
     async fn one(agent: &str, force: bool, app: &AppHandle) -> Value {
         if agent != "codex" && crate::agents::resolve(app, agent).is_err() {
+            if crate::native_agents::google_plan::provider(agent).is_some() {
+                return json!({"agent":agent,"loggedIn":false,"setupMessage":crate::native_agents::google_plan::setup_message(agent)});
+            }
             return json!({"agent":agent,"loggedIn":false});
         }
         match app.state::<Accounts>().get(agent, force, app).await {
@@ -89,7 +95,7 @@ pub async fn list_provider_accounts(
         // OpenCode and Pi may start a CLI just to check auth. Only check the
         // selected engine or an existing plan connection on settings refresh.
         let orders = app.state::<AppState>().store.connection_orders()?;
-        for agent in ["opencode", "pi"] {
+        for agent in ["opencode-v2", "pi"] {
             if orders.get(agent).is_some_and(|ids| ids.first().is_some_and(|id| id == crate::session_config::OFFICIAL)) {
                 rows.push(one(agent, force.unwrap_or(false), &app).await);
             }

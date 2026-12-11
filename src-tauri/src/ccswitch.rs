@@ -274,7 +274,7 @@ pub(crate) fn sanitize_provider(agent: &str, id: &str, raw: Value) -> Result<Val
         }
         return Ok(safe);
     }
-    if matches!(agent, "opencode" | "pi") {
+    if matches!(agent, "opencode" | "opencode-v2" | "pi") {
         return native::sanitize(agent, id, &raw);
     }
     if agent == "gemini" {
@@ -481,7 +481,7 @@ pub struct ScanResult {
     pub warnings: Vec<String>,
 }
 fn read(path: Option<String>, agent: &str) -> Result<ReadResult, String> {
-    if !matches!(agent, "claude" | "codex" | "opencode" | "pi" | "gemini") {
+    if !crate::agents::IDS.contains(&agent) {
         return Err("不支持的 Agent，请重新选择供应商标签".into());
     }
     let path = database(path)?;
@@ -497,22 +497,22 @@ fn read(path: Option<String>, agent: &str) -> Result<ReadResult, String> {
     connection
         .busy_timeout(std::time::Duration::from_secs(3))
         .map_err(|e| e.to_string())?;
-    let mut stmt=connection.prepare("SELECT id,app_type,name,settings_config,COALESCE(is_current,0) FROM providers WHERE app_type = ?1 ORDER BY name LIMIT 500").map_err(|_|"数据库不是受支持的 CC Switch providers 格式")?;
+    let source_agent = if agent == "opencode-v2" { "opencode" } else { agent };
+    let mut stmt=connection.prepare("SELECT id,name,settings_config,COALESCE(is_current,0) FROM providers WHERE app_type = ?1 ORDER BY name LIMIT 500").map_err(|_|"数据库不是受支持的 CC Switch providers 格式")?;
     let rows = stmt
-        .query_map([agent], |r| {
+        .query_map([source_agent], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, String>(2)?,
-                r.get::<_, String>(3)?,
-                r.get::<_, bool>(4)?,
+                r.get::<_, bool>(3)?,
             ))
         })
         .map_err(|_| "无法读取 CC Switch 配置")?;
     let mut profiles = vec![];
     let mut warnings = vec![];
     for row in rows {
-        let (id, agent, name, raw, current) = match row {
+        let (id, name, raw, current) = match row {
             Ok(row) => row,
             Err(rusqlite::Error::Utf8Error(..)) => {
                 warnings.push("已跳过非 UTF-8 配置：未转换或修改原文件".into());
@@ -535,7 +535,7 @@ fn read(path: Option<String>, agent: &str) -> Result<ReadResult, String> {
         }
         let config = serde_json::from_str::<Value>(&raw)
             .map_err(|_| "配置 JSON 无效".into())
-            .and_then(|raw| sanitize_provider(&agent, &id, raw));
+            .and_then(|raw| sanitize_provider(agent, &id, raw));
         let config = match config {
             Ok(config) => config,
             Err(error) => {
@@ -547,7 +547,7 @@ fn read(path: Option<String>, agent: &str) -> Result<ReadResult, String> {
             Profile {
                 id: format!("{agent}:{id}"),
                 config,
-                agent,
+                agent: agent.into(),
                 name,
             },
             current,
@@ -583,37 +583,28 @@ fn read_legacy(path: PathBuf, selected_agent: &str) -> Result<ReadResult, String
     }
     let mut profiles = Vec::new();
     let mut warnings = Vec::new();
-    let total: usize = crate::agents::IDS
-        .into_iter()
-        .filter(|agent| *agent == selected_agent)
-        .filter_map(|agent| value[agent]["providers"].as_object().map(|rows| rows.len()))
-        .sum();
-    if total > 500 {
-        return Err("CC Switch 配置超过 500 个连接".into());
-    }
-    for agent in crate::agents::IDS
-        .into_iter()
-        .filter(|agent| *agent == selected_agent)
-    {
-        if let Some(rows) = value[agent]["providers"].as_object() {
-            for (id, row) in rows {
-                let name = row["name"].as_str().unwrap_or(id);
-                if row["settingsConfig"].to_string().len() > 1024 * 1024 {
-                    warnings.push(format!("{name}：配置超过 1 MB，已跳过"));
-                    continue;
-                }
-                match sanitize_provider(agent, id, row["settingsConfig"].clone()) {
-                    Ok(config) => profiles.push((
-                        Profile {
-                            id: format!("{agent}:{id}"),
-                            agent: agent.into(),
-                            name: name.into(),
-                            config,
-                        },
-                        value[agent]["current"].as_str() == Some(id),
-                    )),
-                    Err(error) => warnings.push(format!("{name}：{error}，已跳过")),
-                }
+    let source_agent = if selected_agent == "opencode-v2" { "opencode" } else { selected_agent };
+    if let Some(rows) = value[source_agent]["providers"].as_object() {
+        if rows.len() > 500 {
+            return Err("CC Switch 配置超过 500 个连接".into());
+        }
+        for (id, row) in rows {
+            let name = row["name"].as_str().unwrap_or(id);
+            if row["settingsConfig"].to_string().len() > 1024 * 1024 {
+                warnings.push(format!("{name}：配置超过 1 MB，已跳过"));
+                continue;
+            }
+            match sanitize_provider(selected_agent, id, row["settingsConfig"].clone()) {
+                Ok(config) => profiles.push((
+                    Profile {
+                        id: format!("{selected_agent}:{id}"),
+                        agent: selected_agent.into(),
+                        name: name.into(),
+                        config,
+                    },
+                    value[source_agent]["current"].as_str() == Some(id),
+                )),
+                Err(error) => warnings.push(format!("{name}：{error}，已跳过")),
             }
         }
     }

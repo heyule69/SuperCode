@@ -79,7 +79,7 @@ pub(crate) fn order(conn: &Connection, agent: &str) -> Result<Vec<String>> {
     }
     // Keep the pre-existing CLI route available, without adding it to accounts
     // that have always used explicit connections.
-    if matches!(agent, "opencode" | "pi" | "gemini")
+    if matches!(agent, "opencode" | "opencode-v2" | "pi" | "gemini")
         || agent != "codex"
             && (previous.is_none() && default == LOCAL
                 || previous
@@ -135,7 +135,7 @@ pub(crate) fn write_order(conn: &Connection, agent: &str, ids: &[String]) -> Res
 }
 
 pub(crate) fn reconcile(conn: &Connection) -> Result<()> {
-    for agent in ["claude", "codex", "opencode", "pi", "gemini"] {
+    for agent in crate::agents::IDS {
         write_order(conn, agent, &order(conn, agent)?)?;
     }
     Ok(())
@@ -144,7 +144,7 @@ pub(crate) fn reconcile(conn: &Connection) -> Result<()> {
 impl Store {
     pub fn connection_orders(&self) -> Result<BTreeMap<String, Vec<String>>> {
         let conn = self.0.lock().map_err(|e| e.to_string())?;
-        ["claude", "codex", "opencode", "pi", "gemini"]
+        crate::agents::IDS
             .into_iter()
             .map(|agent| Ok((agent.into(), order(&conn, agent)?)))
             .collect()
@@ -153,12 +153,27 @@ impl Store {
     pub fn initialize_connection_orders(&self) -> Result<()> {
         let mut conn = self.0.lock().map_err(|e| e.to_string())?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        // Existing Google sessions were already run with OpenCode 2. Keep their
+        // pinned connection and native session ID under the explicit engine.
+        let old = setting(&tx, "connection_order_opencode")?;
+        let was_default = if let Some(raw) = old {
+            serde_json::from_str::<Vec<String>>(&raw)
+                .map_err(|_| "连接排序数据无效")?
+                .first().is_some_and(|id| id == OFFICIAL)
+        } else {
+            setting(&tx, "official_opencode")?.as_deref() == Some("1")
+        };
+        if was_default && setting(&tx, "connection_order_opencode-v2")?.is_none() {
+            write_order(&tx, "opencode-v2", &[OFFICIAL.into(), LOCAL.into()])?;
+        }
+        tx.execute("UPDATE sessions SET agent='opencode-v2' WHERE agent='opencode' AND connection_id=?1", [OFFICIAL])
+            .map_err(|e| e.to_string())?;
         reconcile(&tx)?;
         tx.commit().map_err(|e| e.to_string())
     }
 
     pub fn reorder_connections(&self, agent: &str, ids: &[String]) -> Result<()> {
-        if !matches!(agent, "claude" | "codex" | "opencode" | "pi" | "gemini") {
+        if !crate::agents::IDS.contains(&agent) {
             return Err("Agent 无效".into());
         }
         let mut conn = self.0.lock().map_err(|e| e.to_string())?;
@@ -176,7 +191,7 @@ impl Store {
     }
 
     pub(crate) fn make_connection_default(&self, agent: &str, id: &str) -> Result<()> {
-        if !matches!(agent, "claude" | "codex" | "opencode" | "pi" | "gemini") {
+        if !crate::agents::IDS.contains(&agent) {
             return Err("Agent 无效".into());
         }
         let mut conn = self.0.lock().map_err(|e| e.to_string())?;
@@ -227,6 +242,33 @@ mod tests {
             name: "OpenAI Official".into(),
             config: json!({"config":"model_provider='openai'\nmodel='configured-model'","model":"configured-model"}),
         }
+    }
+
+    #[test]
+    fn opencode_google_migration_keeps_the_native_session_and_v1_api_binding() {
+        let store = Store::from_connection(Connection::open_in_memory().unwrap()).unwrap();
+        store.import_profiles(&[profile("v1-api", "opencode")]).unwrap();
+        let project = store.add_project(Path::new("D:/opencode-editions-test")).unwrap();
+        let google = store.create_agent_session(&project.id, Some("google-ai-plan/gemini".into()), "opencode").unwrap();
+        let api = store.create_agent_session(&project.id, Some("custom".into()), "opencode").unwrap();
+        {
+            let conn = store.0.lock().unwrap();
+            conn.execute("UPDATE sessions SET connection_id=?2,native_id='native-google' WHERE id=?1", params![google.id, OFFICIAL]).unwrap();
+            conn.execute("UPDATE sessions SET connection_id='v1-api' WHERE id=?1", [&api.id]).unwrap();
+            conn.execute("DELETE FROM settings WHERE key='connection_order_opencode-v2'", []).unwrap();
+            conn.execute("UPDATE settings SET value=?1 WHERE key='connection_order_opencode'", [r#"["@official","v1-api","@local"]"#]).unwrap();
+        }
+        let store = Store::from_connection(store.0.into_inner().unwrap()).unwrap();
+        assert_eq!(store.connection_orders().unwrap()["opencode"], ["v1-api", LOCAL]);
+        assert_eq!(store.default_connection("opencode-v2").unwrap(), OFFICIAL);
+        let google = store.session(&google.id).unwrap();
+        assert_eq!(google.agent, "opencode-v2");
+        assert_eq!(google.native_id.as_deref(), Some("native-google"));
+        assert_eq!(google.connection_id.as_deref(), Some(OFFICIAL));
+        let api = store.session(&api.id).unwrap();
+        assert_eq!(api.agent, "opencode");
+        assert_eq!(api.connection_id.as_deref(), Some("v1-api"));
+        assert!(store.use_official("opencode").is_err());
     }
 
     #[test]

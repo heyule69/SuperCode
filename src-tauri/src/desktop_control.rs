@@ -256,7 +256,7 @@ async fn connection(app: AppHandle, socket: tokio::net::TcpStream) {
     };
     let Some(agent) = hello["agent"]
         .as_str()
-        .filter(|agent| matches!(*agent, "codex" | "claude" | "opencode" | "pi" | "gemini"))
+        .filter(|agent| crate::agents::IDS.contains(agent))
     else {
         return;
     };

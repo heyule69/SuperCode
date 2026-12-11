@@ -2,6 +2,42 @@ import type { AgentProfile } from './types';
 import type { Draft, DraftModel } from './workspaceState';
 
 const prefix = 'supercode.model-selection.v1:';
+const labelStorageKey = 'supercode.model-labels.v1';
+const maxModelLabels = 40;
+
+function modelLabelKey(agent: string, connectionId: string, model: string) {
+  if (!agent || !connectionId || !model || agent.length > 64 || connectionId.length > 256 || model.length > 256) return;
+  return JSON.stringify([agent, connectionId, model]);
+}
+
+function readModelLabels(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(labelStorageKey);
+    if (!raw || raw.length > 64 * 1024) return {};
+    const labels: unknown = JSON.parse(raw);
+    return labels && typeof labels === 'object' && !Array.isArray(labels) ? labels as Record<string, string> : {};
+  } catch { return {}; }
+}
+
+export function loadModelLabel(agent: string, connectionId: string, model: string) {
+  const key = modelLabelKey(agent, connectionId, model);
+  if (!key) return;
+  const label = readModelLabels()[key];
+  if (typeof label === 'string' && label && label.length <= 256) return label;
+}
+
+// Display names never participate in model discovery or connection validation.
+export function rememberModelLabel(agent: string, connectionId: string, model: string, label: string) {
+  const key = modelLabelKey(agent, connectionId, model);
+  if (!key || !label || label === model || label.length > 256) return;
+  const labels = readModelLabels();
+  if (labels[key] === label) return;
+  delete labels[key];
+  labels[key] = label;
+  try { localStorage.setItem(labelStorageKey, JSON.stringify(Object.fromEntries(Object.entries(labels).slice(-maxModelLabels)))); }
+  catch { /* The active selection can still be displayed using the model ID. */ }
+}
+
 const hasConnection = (agent: string, selection: DraftModel, profiles: AgentProfile[], officialAgents: string[]) =>
   profiles.some(profile => profile.agent === agent && profile.id === selection.connectionId)
   || selection.connectionId === '@official' && officialAgents.includes(agent);

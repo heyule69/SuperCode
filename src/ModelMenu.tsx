@@ -6,11 +6,12 @@ import { magpieGatewayText, useMagpieGateway } from './useMagpieGateway';
 import { useMagpieCatalogs } from './useMagpieCatalogs';
 import { useOfficialCatalogs } from './useOfficialCatalogs';
 import { useCodexSpeeds } from './useCodexSpeeds';
-import { filterModelGroups, isKimiSource, magpieProviderLabel, modelGroups, sourceLabel, type ModelOption } from './modelPicker';
+import { filterModelGroups, isKimiSource, magpieProviderLabel, modelGroups, sourceForProfile, sourceLabel, type ModelOption } from './modelPicker';
+import { loadModelLabel, rememberModelLabel } from './modelSelection';
 import type { AgentProfile, Model, ModelSource } from './types';
 import { useFloatingLayer } from './useFloatingLayer';
 import { ProviderIcon } from './AgentIcon';
-import type { ConnectionOrder } from './providerOrder';
+import { nativeConnectionSource, type ConnectionOrder } from './providerOrder';
 import { MODEL_PAGE_SIZE, ModelPagination, pageModels } from './ModelPagination';
 import { effortLabels, modelReasoningEfforts, modelReasoningKnown } from './modelReasoning';
 import { CodexReasoningSlider } from './CodexReasoningSlider';
@@ -73,10 +74,12 @@ interface Props {
   effort: string; setEffort: (value: string) => void;
   serviceTier?: string | null; setServiceTier?: (value: string) => void;
   hasConversation: boolean; connectionId?: string; order?: ConnectionOrder; codexRevision?: string;
+  selectionScope?: string;
 }
 
-export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profiles, activeProfile, source, busy, loading, agent, choose, reload, manage, effort, setEffort, serviceTier, setServiceTier, connectionId, order, codexRevision }: Props) {
+export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profiles, activeProfile, source, busy, loading, agent, choose, reload, manage, effort, setEffort, serviceTier, setServiceTier, connectionId, order, codexRevision, selectionScope }: Props) {
   const [open, setOpen] = useState(false);
+  const [pendingSelection, setPendingSelection] = useState<{ scope: string; agent: string; option: ModelOption }>();
   const [search, setSearch] = useState('');
   const [selectionFilter, setSelectionFilter] = useState<{ connectionId: string; upstreamProvider?: string } | null>(null);
   const filter = selectionFilter?.connectionId ?? null;
@@ -113,8 +116,18 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
   const officialCodex = agent === 'codex' && !!currentGroup && (activeProfile?.officialAccount || currentId === '@official' || currentGroup.id === '@official');
   const selected = currentGroup?.options.find(m => m.selected);
   const selectedSource = selected?.source;
-  const needsProvider = !groups.length && !loading && !checkingAccounts;
-  const selectedName = selected?.displayName ?? (needsProvider ? '添加模型供应商' : (loading || checkingAccounts) && !currentGroup ? '正在检查连接…' : '选择模型');
+  const pending = pendingSelection?.scope === selectionScope && pendingSelection?.agent === agent ? pendingSelection.option : undefined;
+  const savedOfficial = !!officialProvider(agent) && (currentId === '@official' || !!activeProfile?.officialAccount);
+  const savedRouteSource = source?.available === false ? undefined : currentGroup?.source
+    ?? (savedOfficial && !accountsLoaded ? source ?? (activeProfile ? sourceForProfile(activeProfile) : nativeConnectionSource(agent, currentId)) : undefined);
+  const catalogName = selected && models.some(entry => selected.rawIds.includes(entry.model)) ? selected.displayName : undefined;
+  const awaitingCatalog = catalogLoaded === false || loading || checkingAccounts || !!catalogWarning;
+  const savedName = value && savedRouteSource && awaitingCatalog ? loadModelLabel(agent, currentId, value) ?? selected?.displayName ?? value : undefined;
+  const shownModel = pending?.model ?? selected?.model ?? (savedName ? value : '');
+  const shownSource = pending?.source ?? selectedSource ?? (savedName ? savedRouteSource : undefined);
+  const needsProvider = !groups.length && !loading && !checkingAccounts && !savedName;
+  const selectedName = pending?.displayName ?? catalogName ?? savedName ?? selected?.displayName
+    ?? (needsProvider ? '添加模型供应商' : (loading || checkingAccounts) && !currentGroup ? '正在检查连接…' : '选择模型');
   const visible = useMemo(() => filterModelGroups(groups, search, filter, upstreamFilter), [groups, search, filter, upstreamFilter]);
   const options = useMemo(() => visible.flatMap(group => group.options), [visible]);
   const currentPage = pageModels(options, page);
@@ -130,7 +143,7 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
   const efforts = modelReasoningEfforts(agent, selected, selectedSource);
   const chosenEffort = efforts.includes(effort) ? effort : '';
   const effectiveEffort = chosenEffort || (efforts.includes(selected?.defaultReasoningEffort ?? '') ? selected?.defaultReasoningEffort : undefined);
-  const effortName = selected && (efforts.length || effectiveEffort) ? effectiveEffort ? effortLabels[effectiveEffort] ?? effectiveEffort : '默认' : '';
+  const effortName = !pending && selected && (efforts.length || effectiveEffort) ? effectiveEffort ? effortLabels[effectiveEffort] ?? effectiveEffort : '默认' : '';
   const speeds = useCodexSpeeds(!!officialCodex && desktop, currentGroup?.id ?? currentId, value || selected?.model || '', codexRevision);
   const declaredSpeeds = selected?.serviceTiers?.map(tier => tier.id === 'priority' ? 'fast' : tier.id) ?? [];
   const offeredSpeeds = ['fast', 'ultrafast'].filter(tier => declaredSpeeds.includes(tier) || speeds.tiers?.includes(tier) || serviceTier === tier);
@@ -152,6 +165,9 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
     // A temporary profile placeholder is not the route's actual model catalog.
     if (!busy && !loading && selected && models.some(model => model.model === selected.model) && modelReasoningKnown(agent, selected, selectedSource) && effort && !efforts.includes(effort)) setEffort('');
   }, [agent, busy, loading, selected?.model, models, effort, efforts.join(','), setEffort]);
+  useEffect(() => {
+    if (catalogName) rememberModelLabel(agent, currentId, value, catalogName);
+  }, [agent, currentId, value, catalogName]);
 
   async function updateCodex() {
     setUpdatingCodex(true); setUpdateWarning('');
@@ -226,7 +242,11 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
 
   async function select(option: ModelOption) {
     close(true);
-    await choose(option);
+    rememberModelLabel(agent, option.connectionId, option.model, option.displayName);
+    const next = selectionScope !== undefined && !option.selected ? { scope: selectionScope, agent, option } : undefined;
+    if (next) setPendingSelection(next);
+    try { await choose(option); }
+    finally { if (next) setPendingSelection(current => current === next ? undefined : current); }
   }
   function move(event: React.KeyboardEvent) {
     if (event.key === 'Enter' && event.target === searchInput.current && !event.nativeEvent.isComposing) { event.preventDefault(); const options = visible.flatMap(g => g.options); const option = options.find(o => o.selected) ?? options[0]; if (option) void select(option); return; }
@@ -243,13 +263,13 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
     else { pendingFocus.current = options[next].key; setPage(nextPage); }
   }
   return <div className="composer-menu-anchor" ref={anchor}>
-    <button ref={trigger} type="button" className="composer-chip model-chip" aria-label={needsProvider ? '添加模型供应商' : '选择模型'} aria-haspopup={needsProvider ? undefined : 'dialog'} aria-expanded={open} disabled={busy}
-      title={[selectedName, selectedSource && sourceLabel(selectedSource), selected && `模型 ID：${selected.model}`, effortName && `推理强度：${effortName}${!effort && effectiveEffort ? '（默认）' : ''}`].filter(Boolean).join('\n')}
+    <button ref={trigger} type="button" className="composer-chip model-chip" aria-label={needsProvider ? '添加模型供应商' : '选择模型'} aria-haspopup={needsProvider ? undefined : 'dialog'} aria-expanded={open} aria-busy={pending ? true : undefined} disabled={busy}
+      title={[selectedName, shownSource && sourceLabel(shownSource), shownModel && `模型 ID：${shownModel}`, pending && '正在切换模型', effortName && `推理强度：${effortName}${!effort && effectiveEffort ? '（默认）' : ''}`].filter(Boolean).join('\n')}
       onClick={() => { if (needsProvider) { manage(); return; } setOpen(v => !v); setSearch(''); setSelectionFilter(null); pendingFocus.current = null; setPage(Math.floor(Math.max(0, groups.flatMap(group => group.options).findIndex(option => option.selected)) / MODEL_PAGE_SIZE)); if (!open && desktop && !loading && (magpieCurrent || !models.length)) reload(magpieCurrent ? true : undefined); }}>
-      {selectedSource?.mark ? <span className="model-provider-mark" aria-hidden="true"><ProviderIcon provider={selectedSource.providerId} name={selectedSource.connectionName || selectedSource.providerName} mark={selectedSource.mark}/></span> : null}
+      {shownSource?.mark ? <span className="model-provider-mark" aria-hidden="true"><ProviderIcon provider={shownSource.providerId} name={shownSource.connectionName || shownSource.providerName} mark={shownSource.mark}/></span> : null}
       <span className="model-chip-name">{selectedName}</span>
       {effortName ? <span className="model-chip-effort" title={`推理强度：${effortName}`}>{effortName}</span> : null}
-      {selectedSource?.providerName ? <span className="model-chip-provider">{selectedSource.providerName}</span> : null}
+      {shownSource?.providerName ? <span className="model-chip-provider">{shownSource.providerName}</span> : null}
       {needsProvider ? <Plus size={12}/> : <ChevronDown size={11} />}
     </button>
     {open ? <div ref={popover} className="composer-popover model-popover" style={{ left }} role="dialog" aria-label="模型选择" onKeyDown={move}>

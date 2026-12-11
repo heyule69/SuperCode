@@ -14,7 +14,7 @@ import type { AgentProfile, ModelCatalog, ModelSource, PermissionMode } from './
 import { compatiblePermission, loadExecutionPermissionChoices, planExecutionPermission } from './permissions';
 
 const emptyProfiles: AgentProfile[] = [];
-const agentNames: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', pi: 'Pi', gemini: 'Antigravity CLI' };
+const agentNames: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode 1', 'opencode-v2': 'OpenCode 2', pi: 'Pi', gemini: 'Antigravity CLI' };
 import { createChatSession } from './chatSession';
 import { isProviderRequired, requireChatConnection } from './chatConnection';
 import { ChatErrorBanner } from './ChatErrorBanner';
@@ -202,7 +202,7 @@ export default function SideChat({draft,projectId,agent,connectionId,defaults,cl
           <PermissionMenu value={payload.permissionMode as PermissionMode} agent={agent} busy={busy||configuring} onChange={permission} label="侧边聊天权限模式"/>
         </div><div className="composer-right">
           <span className="side-chat-agent" title={agentName}><AgentIcon agent={agent}/><span>{agentName}</span></span>
-          <ModelMenu codexRevision={codexRevision} value={payload.model??''} models={models.data} catalogLoaded={models.origin!=null} catalogWarning={models.warning} profiles={profiles} activeProfile={profiles.find(p=>p.id===selection&&p.agent===agent)} connectionId={selection} source={models.source} agent={agent} busy={busy||configuring} loading={loadingModels} choose={chooseModel} reload={force=>void reloadModels(force)} manage={()=>(manageProviders??providerRequired)(agent,savedDraft())} effort={payload.effort??''} setEffort={chooseEffort} serviceTier={payload.serviceTier} setServiceTier={chooseServiceTier} hasConversation={!!session?.nativeId}/>
+          <ModelMenu selectionScope={draft.key} codexRevision={codexRevision} value={payload.model??''} models={models.data} catalogLoaded={models.origin!=null} catalogWarning={models.warning} profiles={profiles} activeProfile={profiles.find(p=>p.id===selection&&p.agent===agent)} connectionId={selection} source={models.source} agent={agent} busy={busy||configuring} loading={loadingModels} choose={chooseModel} reload={force=>void reloadModels(force)} manage={()=>(manageProviders??providerRequired)(agent,savedDraft())} effort={payload.effort??''} setEffort={chooseEffort} serviceTier={payload.serviceTier} setServiceTier={chooseServiceTier} hasConversation={!!session?.nativeId}/>
           <button className={'send-button'+(stopMode?' stop-button':'')} type={stopMode?'button':'submit'} disabled={stopMode?!session?.turnId||stopping:sending||importing||configuring||followupEditor.busy||!hasDraft} onClick={stopMode?()=>void stop():undefined} aria-label={stopMode?'停止侧边聊天任务':followupEditor.editingId?'发送侧边聊天修改':'发送侧边聊天消息'} title={stopMode?'停止生成':isActive(session?.status)&&hasDraft?'加入队列，当前任务完成后发送':'发送消息'}>{stopMode?<Square size={14} fill="currentColor"/>:<ArrowUp size={18}/>}</button>
         </div></div>
       </form>

@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { connectionIds, mergeVisibleOrder, moveConnection, visibleProviderIds } from './providerOrder';
 import type { AgentProfile } from './types';
 it('keeps native OpenCode and Pi routes and only shows a verified Google AI Ultra login', () => {
-  for (const agent of ['opencode', 'pi']) {
+  expect(connectionIds('opencode', [], ['opencode'], { opencode: ['@official', '@local'] })).toEqual(['@local']);
+  for (const agent of ['opencode-v2', 'pi']) {
     expect(connectionIds(agent, [], [], {})).toEqual(['@local', '@official']);
     const own = { id: 'api', agent, name: 'API', model: 'm', current: true, hasCredential: true };
     const order = { [agent]: ['api', '@official', '@local'] };

@@ -94,7 +94,7 @@ fn pi_protocol(api: &str) -> Result<&'static str, String> {
 fn fragment<'a>(raw: &'a Value, agent: &str, id: &str) -> Result<&'a Value, String> {
     let wrapper = if raw.get("providers").is_some() {
         Some("providers")
-    } else if agent == "opencode" && raw.get("provider").is_some() {
+    } else if matches!(agent, "opencode" | "opencode-v2") && raw.get("provider").is_some() {
         Some("provider")
     } else {
         None
@@ -111,7 +111,7 @@ fn fragment<'a>(raw: &'a Value, agent: &str, id: &str) -> Result<&'a Value, Stri
 pub(super) fn sanitize(agent: &str, id: &str, raw: &Value) -> Result<Value, String> {
     let source = fragment(raw, agent, id)?;
     let mut native;
-    let (base, protocol, key, models) = if agent == "opencode" {
+    let (base, protocol, key, models) = if matches!(agent, "opencode" | "opencode-v2") {
         if ["package", "settings", "canonical", "body"]
             .iter()
             .any(|key| source.get(*key).is_some())
@@ -278,7 +278,7 @@ pub(super) fn sanitize(agent: &str, id: &str, raw: &Value) -> Result<Value, Stri
         .filter(|model| models.iter().any(|id| id == model))
         .unwrap_or(&models[0]);
     let mut config = json!({"baseUrl":base,"apiKey":key,"protocol":protocol,"model":default,"models":models,"source":"ccswitch"});
-    config[if agent == "opencode" {
+    config[if matches!(agent, "opencode" | "opencode-v2") {
         "opencodeProvider"
     } else {
         "piProvider"

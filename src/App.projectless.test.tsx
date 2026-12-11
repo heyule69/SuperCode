@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import { call, subscribe } from './api';
-import type { Bootstrap, Message, Session, RpcEvent } from './types';
+import type { Bootstrap, Message, ModelCatalog, ModelSource, Session, RpcEvent } from './types';
 import { PROVIDER_REQUIRED } from './chatConnection';
 import { mergeEvent } from './events';
 import type { Followup } from './Followups';
@@ -519,6 +519,49 @@ it('falls back to a catalog default without retaining the removed model reasonin
   expect(call).toHaveBeenCalledWith('send_chat_message',expect.objectContaining({model:'test-model',effort:null}));
 });
 
+it('keeps an Antigravity selection visible while restoring a slow or temporarily incomplete catalog', async () => {
+  localStorage.setItem('supercode.agent', 'gemini');
+  data.agents = [{ id: 'gemini', name: 'Antigravity CLI', connected: true, installed: true, path: null }];
+  data.officialAgents = ['gemini'];
+  const source = { providerId: 'google', providerName: 'Google', mark: 'G', available: true };
+  const catalog: ModelCatalog = { source, origin: 'native', data: [
+    { id: 'gemini-default', model: 'gemini-default', displayName: 'Gemini 默认', isDefault: true },
+    { id: 'gemini-neon', model: 'gemini-neon', displayName: 'Gemini 4 Neon', isDefault: false },
+  ] };
+  let delayed = false;
+  let finishSource!: (source: ModelSource) => void;
+  let finishCatalog!: (catalog: ModelCatalog) => void;
+  const base = vi.mocked(call).getMockImplementation()!;
+  vi.mocked(call).mockImplementation(async (command, args = {}) => {
+    if (command === 'list_provider_accounts') return [{ agent: 'gemini', loggedIn: true }];
+    if (args.connectionId === '@official' && command === 'get_model_source') return delayed ? new Promise(resolve => { finishSource = resolve; }) : source;
+    if (args.connectionId === '@official' && command === 'list_models') return delayed ? new Promise(resolve => { finishCatalog = resolve; }) : catalog;
+    return base(command, args);
+  });
+  const chip = () => container.querySelector<HTMLButtonElement>('.model-chip')!;
+  const chipName = () => chip().querySelector('.model-chip-name')?.textContent;
+  await render();
+  expect(chipName()).toBe('Gemini 默认');
+  await act(async () => chip().click());
+  await act(async () => [...container.querySelectorAll<HTMLButtonElement>('.model-option')].find(button => button.textContent === 'Gemini 4 Neon')!.click());
+  expect(chipName()).toBe('Gemini 4 Neon');
+  expect(vi.mocked(call).mock.calls.filter(([command]) => command === 'list_models')).toHaveLength(1);
+
+  delayed = true;
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await render();
+  expect(finishSource).toBeTypeOf('function');
+  expect(finishCatalog).toBeUndefined();
+  expect(chipName()).toBe('Gemini 4 Neon');
+  await act(async () => finishSource(source));
+  expect(finishCatalog).toBeTypeOf('function');
+  expect(chipName()).toBe('Gemini 4 Neon');
+  await act(async () => finishCatalog({ ...catalog, data: [], warning: '目录暂时不可用' }));
+  expect(chipName()).toBe('Gemini 4 Neon');
+  expect(loadModelSelection('gemini', data.profiles, data.officialAgents)?.model).toBe('gemini-neon');
+});
+
 it('restores the reasoning level of an existing chat without replacing it with the new-chat preference', async () => {
   localStorage.setItem('supercode.session','saved-effort');
   data.sessions=[{id:'saved-effort',projectId:'existing',title:'已有聊天',agent:'claude',connectionId:'api:claude',model:'test-model',status:'idle',nativeId:null,turnId:null,updatedAt:1}];
@@ -531,20 +574,26 @@ it('restores the reasoning level of an existing chat without replacing it with t
   expect(call).toHaveBeenCalledWith('send_chat_message',expect.objectContaining({model:'test-model',effort:'max'}));
 });
 
-it('does not replace the remembered model when switching an existing chat fails', async () => {
+it('previews an in-flight switch and restores the previous model if switching fails', async () => {
   localStorage.setItem('supercode.session','model-chat');
   data.sessions=[{id:'model-chat',projectId:'existing',title:'模型会话',agent:'claude',connectionId:'api:claude',model:'test-model',status:'idle',nativeId:null,turnId:null,updatedAt:1}];
   data.profiles[0].models=['test-model','failed-model'];
   saveModelSelection('claude',{connectionId:'api:claude',model:'test-model',effort:'high'});
   const base = vi.mocked(call).getMockImplementation()!;
+  let rejectSwitch!: (error: Error) => void;
   vi.mocked(call).mockImplementation(async(command,args={})=>{
-    if(command==='switch_session_model')throw new Error('switch failed');
+    if(command==='switch_session_model')return new Promise((_, reject) => { rejectSwitch = reject; });
     if(command==='list_models')return {data:['test-model','failed-model'].map(model=>({id:model,model,displayName:model,isDefault:model==='test-model'}))};
     return base(command,args);
   });
   await render();
   await act(async()=>container.querySelector<HTMLButtonElement>('.model-chip')!.click());
   await act(async()=>[...container.querySelectorAll<HTMLButtonElement>('.model-option')].find(button=>button.textContent?.includes('failed-model'))!.click());
+  expect(container.querySelector('.model-chip-name')?.textContent).toBe('failed-model');
+  expect(container.querySelector('.model-chip')?.getAttribute('aria-busy')).toBe('true');
+  await act(async () => rejectSwitch(new Error('switch failed')));
+  expect(container.querySelector('.model-chip-name')?.textContent).toBe('test-model');
+  expect(container.querySelector('.model-chip')?.hasAttribute('aria-busy')).toBe(false);
   expect(loadModelSelection('claude',data.profiles,[])).toEqual({connectionId:'api:claude',model:'test-model',effort:'high'});
 });
 

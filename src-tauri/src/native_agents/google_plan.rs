@@ -8,25 +8,36 @@ pub(crate) mod login;
 
 pub(crate) fn provider(agent: &str) -> Option<&'static str> {
     match agent {
-        "opencode" => Some("google-ai-plan"),
+        "opencode-v2" => Some("google-ai-plan"),
         "pi" => Some("google-ai-ultra"),
         _ => None,
     }
 }
 
 pub(super) fn launch(app: &AppHandle, agent: &str) -> Result<Launch, String> {
-    if agent == "opencode" {
-        if let Some(launch) = agents::local("opencode-v2") {
-            return Ok(launch);
-        }
-    }
     agents::resolve(app, agent)
+}
+
+pub(crate) fn setup_message(agent: &str) -> &'static str {
+    if agent == "pi" {
+        "Google AI Ultra 需要 Pi 1.9.0 或更新版本。请在设置 → Agent 安装或更新 Pi。"
+    } else {
+        "请在设置 → Agent 安装或更新支持 Google AI Ultra 的 OpenCode 2。"
+    }
+}
+
+pub(super) fn supports_version(agent: &str, text: &str) -> bool {
+    crate::agent_versions::installed_version(text).is_some_and(|version| match agent {
+        "pi" => version >= semver::Version::new(1, 9, 0),
+        "opencode-v2" => version.major == 2 && version >= semver::Version::new(2, 5, 0),
+        _ => false,
+    })
 }
 
 fn logged_in(agent: &str, value: &Value) -> bool {
     match agent {
         "pi" => value["status"] == "ready" && value["provider"] == "google-ai-ultra" && value["authType"] == "oauth",
-        "opencode" => value.as_array().into_iter().flatten().any(|row| {
+        "opencode-v2" => value.as_array().into_iter().flatten().any(|row| {
             row["id"] == "google-ai-plan" && row["connections"].as_array().into_iter().flatten().any(|connection| {
                 connection["type"] == "credential"
             })
@@ -39,6 +50,10 @@ pub(crate) async fn status(app: &AppHandle, agent: &str) -> Result<Value, String
     let id = provider(agent).ok_or("此 Agent 不支持 Google AI Ultra 登录")?;
     let launch = launch(app, agent)?;
     let state = app.state::<AppState>();
+    let version = agents::capture(&launch, &["--version"], &state.data_dir).await?;
+    if !supports_version(agent, &version) {
+        return Ok(json!({"loggedIn":false,"setupMessage":setup_message(agent)}));
+    }
     let args = if agent == "pi" {
         vec!["auth", "check", "--provider", id, "--json"]
     } else {
@@ -135,17 +150,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn google_login_requires_the_correct_agent_and_release() {
+        assert!(provider("opencode").is_none());
+        assert_eq!(provider("opencode-v2"), Some("google-ai-plan"));
+        assert!(!supports_version("opencode-v2", "1.19.6"));
+        assert!(supports_version("opencode-v2", "opencode v2.5.1"));
+        assert!(!supports_version("pi", "1.1.0"));
+        assert!(supports_version("pi", "1.9.0"));
+        assert!(supports_version("pi", "1.9.1"));
+    }
+
+    #[test]
     fn requires_a_native_plan_connection_and_keeps_the_wire_model_id() {
-        assert!(!logged_in("opencode", &json!([{"id":"google","connections":[{"type":"credential"}]}])));
-        assert!(!logged_in("opencode", &json!([{"id":"google-ai-plan","connections":[{"type":"environment"}]}])));
-        assert!(logged_in("opencode", &json!([{"id":"google-ai-plan","connections":[{"type":"credential"}]}])));
+        assert!(!logged_in("opencode-v2", &json!([{"id":"google","connections":[{"type":"credential"}]}])));
+        assert!(!logged_in("opencode-v2", &json!([{"id":"google-ai-plan","connections":[{"type":"environment"}]}])));
+        assert!(logged_in("opencode-v2", &json!([{"id":"google-ai-plan","connections":[{"type":"credential"}]}])));
         assert!(!logged_in("pi", &json!({"provider":"google-ai-ultra","status":"ready","authType":"api_key"})));
         assert!(logged_in("pi", &json!({"provider":"google-ai-ultra","status":"ready","authType":"oauth"})));
         assert!(require_model("opencode", Some("google/gemini-4")).is_err());
         assert!(require_model("pi", None).is_err());
         let mut rows = Vec::new();
-        insert_model(&mut rows, "opencode", "google/gemini-4-neon", &Value::Null);
-        insert_model(&mut rows, "opencode", "google-ai-plan/gemini-4-neon", &json!({"name":"Gemini 4 Neon"}));
+        insert_model(&mut rows, "opencode-v2", "google/gemini-4-neon", &Value::Null);
+        insert_model(&mut rows, "opencode-v2", "google-ai-plan/gemini-4-neon", &json!({"name":"Gemini 4 Neon"}));
         assert_eq!(rows, [json!({"id":"google-ai-plan/gemini-4-neon","model":"google-ai-plan/gemini-4-neon","displayName":"Gemini 4 Neon","isDefault":true})]);
     }
 }
