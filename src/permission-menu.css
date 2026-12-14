@@ -27,6 +27,19 @@
 .full-access-confirm .permission-confirm-heading { display:flex; align-items:center; gap:9px; justify-content:flex-start; color:var(--full-access); }
 .full-access-confirm .permission-confirm-heading strong { font-size:var(--ui-size); }
 .full-access-confirm .permission-confirm-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
-.full-access-confirm .permission-confirm-actions .primary-button { background:var(--full-access); color:var(--bg); }
 @media(max-width:680px) { .composer-popover.permission-popover { width:min(360px,calc(100vw - 24px)); }.permission-menu-heading { gap:8px; } }
+}
+
+@layer design {
+/* Keep the warning colors together across composer and settings button states. */
+.permission-popover .permission-confirm-actions > button.primary-button {
+  background: var(--full-access);
+  color: var(--on-danger);
+  font-weight: 600;
+  padding-inline: 14px;
+}
+.permission-popover .permission-confirm-actions > button.primary-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--full-access) 86%, var(--text));
+  filter: none;
+}
 }

@@ -20,7 +20,7 @@ const groups = [
   ] },
   { label: '工作区', items: [
     { id: 'providers', label: '模型供应商', icon: Zap, terms: '连接 API Key 密钥 导入 智普 Kimi' },
-    { id: 'agents', label: 'Agent', icon: SquareTerminal, terms: 'Codex Claude CLI 路径' },
+    { id: 'agents', label: 'Agent', icon: SquareTerminal, terms: 'Codex Claude CLI 路径 OpenCode 2 文件快照 snapshots' },
     { id: 'skills', label: '技能', icon: Sparkles, terms: 'recall save slash 命令' },
   ] },
   { label: '集成', items: [

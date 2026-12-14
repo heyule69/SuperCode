@@ -16,6 +16,33 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::{io::AsyncReadExt, sync::RwLock};
 
 pub const IDS: [&str; 6] = ["codex", "claude", "opencode", "opencode-v2", "pi", "gemini"];
+
+const OPENCODE_V2_SNAPSHOTS: &str = "opencode_v2_snapshots";
+
+impl crate::storage::Store {
+    pub(crate) fn opencode_v2_snapshots(&self) -> Result<bool, String> {
+        match self.setting(OPENCODE_V2_SNAPSHOTS)?.as_deref() {
+            None | Some("false") => Ok(false),
+            Some("true") => Ok(true),
+            _ => Err("OpenCode 2 文件快照设置无效".into()),
+        }
+    }
+
+    pub(crate) fn set_opencode_v2_snapshots(&self, enabled: bool) -> Result<(), String> {
+        self.set_setting(OPENCODE_V2_SNAPSHOTS, &enabled.to_string())
+    }
+}
+
+#[tauri::command]
+pub fn get_opencode_v2_snapshots(state: tauri::State<'_, AppState>) -> Result<bool, String> {
+    state.store.opencode_v2_snapshots()
+}
+
+#[tauri::command]
+pub fn set_opencode_v2_snapshots(enabled: bool, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    state.store.set_opencode_v2_snapshots(enabled)
+}
+
 pub fn name(id: &str) -> &str {
     match id {
         "codex" => "Codex",

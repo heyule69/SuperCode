@@ -22,6 +22,40 @@ afterEach(async()=>{await act(async()=>root.unmount());node.remove();});
 async function render(busy=false){await act(async()=>root.render(<AgentSettings agents={agents} busy={busy} loadMcp={false} setLoadMcp={()=>{}} saveMcp={async()=>{}}/>));}
 const row=(name:string)=>node.querySelector<HTMLElement>(`section[aria-label="${name}"]`)!;
 const button=(within:HTMLElement,text:string)=>[...within.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent===text)!;
+const snapshotToggle = () => row('OpenCode 2').querySelector<HTMLInputElement>('[role="switch"]')!;
+function mockSnapshots(initial: boolean, save: (enabled: boolean) => Promise<void>) {
+  const items = [...agents, { ...agents[0], id: 'opencode', name: 'OpenCode 1' }, { ...agents[0], id: 'opencode-v2', name: 'OpenCode 2' }];
+  mocks.call.mockImplementation(async (cmd: string, args: {enabled: boolean}) => {
+    if (cmd === 'list_agents') return items;
+    if (cmd === 'get_opencode_v2_snapshots') return initial;
+    if (cmd === 'set_opencode_v2_snapshots') return save(args.enabled);
+    return [];
+  });
+}
+it('only shows snapshots for OpenCode 2 and saves the choice immediately for the next turn', async () => {
+  let finish!: () => void;
+  mockSnapshots(false, () => new Promise<void>(resolve => { finish = resolve; }));
+  await render();
+  expect(node.querySelectorAll('[role="switch"]')).toHaveLength(1);
+  expect(row('OpenCode 2').textContent).toContain('/undo');
+  expect(snapshotToggle().checked).toBe(false);
+  await act(async () => snapshotToggle().click());
+  expect(mocks.call).toHaveBeenCalledWith('set_opencode_v2_snapshots', {enabled: true});
+  expect(snapshotToggle().disabled).toBe(true);
+  await act(async () => finish());
+  expect(snapshotToggle().disabled).toBe(false);
+  expect(snapshotToggle().checked).toBe(true);
+});
+it('loads the saved choice and keeps it visible if disabling snapshots fails', async () => {
+  mockSnapshots(true, async () => { throw new Error('保存快照设置失败'); });
+  await render();
+  expect(snapshotToggle().checked).toBe(true);
+  await act(async () => snapshotToggle().click());
+  expect(mocks.call).toHaveBeenCalledWith('set_opencode_v2_snapshots', {enabled: false});
+  expect(node.querySelector('[role="alert"]')?.textContent).toContain('保存快照设置失败');
+  expect(snapshotToggle().checked).toBe(true);
+  expect(snapshotToggle().disabled).toBe(false);
+});
 it('shows latest versions and pins update/install clicks to the displayed release',async()=>{
   await render();expect(row('Codex').textContent).toContain('最新版本 0.162.0');expect(row('Codex').textContent).toContain('可更新');
   await act(async()=>button(row('Codex'),'更新').click());expect(mocks.call).toHaveBeenCalledWith('update_agent',{id:'codex',version:'0.162.0'});

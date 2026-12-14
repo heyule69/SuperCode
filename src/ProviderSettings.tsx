@@ -133,7 +133,7 @@ export default function ProviderSettings({ profiles, officialAgents, order, runn
   const isMagpie = selectedProfile?.providerId === 'magpie';
   const isOfficialConnection = selectedProfile?.officialAccount || selectedConnection?.id === '@official';
   const managedMagpie = profiles.filter(p => p.providerId === 'magpie' && p.source === 'magpie');
-  const magpieAdded = providerAgents.every(agent => managedMagpie.some(p => p.agent === agent.id));
+  const missingMagpie = providerAgents.filter(agent => !managedMagpie.some(p => p.agent === agent.id));
   const magpieCount = managedMagpie.find(p => p.agent === agentTab)?.models?.length ?? managedMagpie[0]?.models?.length ?? 0;
   const magpieBusy = managedMagpie.some(p => runningConnections[p.agent]?.includes(p.id));
   const selectedBusy = selectedProfile?.source === 'magpie' ? magpieBusy : !!selectedConnection && !!runningConnections[agentTab]?.includes(selectedConnection.id);
@@ -278,8 +278,10 @@ export default function ProviderSettings({ profiles, officialAgents, order, runn
   async function useMagpie() {
     const result = await call<{ models: number; added: number }>('use_magpie');
     setAdding(false); setManagingAccounts(false); setImporting(false); setConfig(null); setNativeId(null); setConnectionSearch(''); setSelectedIds([]); setDeleteIds([]);
-    await updated(agentTab, true);
-    setMessage(`已添加 Magpie，${result.models} 个模型已出现在模型选择中。`);
+    // Only the initial setup should switch existing model preferences to Magpie.
+    const firstAdd = missingMagpie.length === providerAgents.length;
+    await updated(agentTab, firstAdd);
+    setMessage(firstAdd ? `已添加 Magpie，${result.models} 个模型已出现在模型选择中。` : `已补齐 Magpie 连接，新增 ${result.added} 个，原有连接保持不变。`);
   }
   async function removeMagpie(profile: AgentProfile) {
     if (profile.source === 'magpie') await call('remove_magpie');
@@ -310,7 +312,8 @@ export default function ProviderSettings({ profiles, officialAgents, order, runn
       <h2>模型供应商</h2>
       <div>
         {!desktop ? <span className="preview-label" title="预览模式不保存密钥，不调用模型">预览</span> : null}
-        <ProviderToolsMenu added={magpieAdded} count={magpieCount} busy={working} checking={accountsChecking} run={run} use={useMagpie}
+        <ProviderToolsMenu magpie={{ total: providerAgents.length, missing: missingMagpie.map(a => a.name), models: magpieCount }}
+          busy={working} checking={accountsChecking} run={run} use={useMagpie}
           refresh={async () => { await refreshAccounts(); await updated(); }}
           importConnections={() => { setImporting(true); setManagingAccounts(false); setConfig(null); setNativeId(null); setAdding(false); setError(''); setMessage(''); }}/>
         <button className="primary-button" disabled={working} onClick={() => { setAdding(true); setManagingAccounts(false); setImporting(false); setConfig(null); setNativeId(null); setSearch(''); setError(''); setMessage(''); }}><Plus size={15}/>添加连接</button>

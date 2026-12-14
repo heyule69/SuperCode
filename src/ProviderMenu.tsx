@@ -62,24 +62,46 @@ export function ProviderMenu({ label, triggerContent, iconOnly, busy, children }
 }
 
 const downloadUrl = 'https://github.com/yetone/magpie-releases/releases/latest';
-export function ProviderToolsMenu({ added, count, busy, checking, run, use, refresh, importConnections }: { added: boolean; count: number; busy: boolean; checking: boolean; run: (action: () => Promise<void>) => Promise<void>; use: () => Promise<void>; refresh: () => Promise<void>; importConnections: () => void }) {
+type MagpieConnections = { total: number; missing: string[]; models: number };
+export function ProviderToolsMenu({ magpie, busy, checking, run, use, refresh, importConnections }: { magpie: MagpieConnections; busy: boolean; checking: boolean; run: (action: () => Promise<void>) => Promise<void>; use: () => Promise<void>; refresh: () => Promise<void>; importConnections: () => void }) {
   return <ProviderMenu label="连接工具" triggerContent={<>连接工具<ChevronDown size={13}/></>} busy={busy}>
     {close => <>
       <button role="menuitem" disabled={!desktop || checking} onClick={() => { close(true); void run(refresh); }}><RefreshCw size={15}/>{checking ? '检查中…' : '刷新连接'}</button>
       <button role="menuitem" onClick={() => { close(true); importConnections(); }}><Download size={15}/>CC Switch 导入</button>
-      <MagpieActions added={added} count={count} run={run} use={use} close={() => close(true)}/>
+      <MagpieActions magpie={magpie} run={run} use={use} close={() => close(true)}/>
     </>}
   </ProviderMenu>;
 }
 
-function MagpieActions({ added, count, run, use, close }: { added: boolean; count: number; run: (action: () => Promise<void>) => Promise<void>; use: () => Promise<void>; close: () => void }) {
+function MagpieActions({ magpie, run, use, close }: { magpie: MagpieConnections; run: (action: () => Promise<void>) => Promise<void>; use: () => Promise<void>; close: () => void }) {
+  const { total, missing, models } = magpie;
+  const configured = total - missing.length;
+  const added = configured > 0;
+  const complete = missing.length === 0;
   const gateway = useMagpieGateway(added);
   async function action(callback: () => Promise<void>) { close(); await run(callback); }
   return <>
-      <div className="magpie-menu-heading"><span className="provider-mark"><ProviderIcon provider="magpie"/></span><div><strong>Magpie</strong><small>{added ? `已添加 · 已保存 ${count} 个模型` : '尚未添加到 SuperCode'}</small>{added ? <small className="magpie-gateway-status" role="status" data-state={gateway}>{magpieGatewayText(gateway)}</small> : null}</div></div>
+      <div className="magpie-menu-heading">
+        <span className="provider-mark"><ProviderIcon provider="magpie"/></span>
+        <div>
+          <strong>Magpie</strong>
+          {added ? <>
+            <small>{complete ? '已添加' : `${configured}/${total} 个 Agent 已添加`} · 已保存 {models} 个模型</small>
+            <small className="magpie-gateway-status" role="status" data-state={gateway}>{magpieGatewayText(gateway)}</small>
+          </> : <small>尚未添加到 SuperCode</small>}
+        </div>
+      </div>
       <a href={downloadUrl} target="_blank" rel="noreferrer" role="menuitem" onClick={e => { if (desktop) { e.preventDefault(); void action(async () => { await call('open_external_link', { url: downloadUrl }); }); } else close(); }}><Download size={16}/><span><strong>下载 Magpie</strong><small>前往官方下载页面</small></span><ExternalLink size={13}/></a>
       <button role="menuitem" disabled={!desktop} onClick={() => void action(async () => { await call('open_magpie'); })}><PanelTop size={18}/><span><strong>打开 Magpie</strong><small>在 Magpie 中管理供应商与账号</small></span><ExternalLink size={14}/></button>
-      <button role="menuitem" disabled={!desktop || added} onClick={() => void action(use)}>{added ? <Check size={18}/> : <Plus size={18}/>}<span><strong>{added ? '已添加到 SuperCode' : '使用 Magpie'}</strong><small>{added ? '供应商与账号配置在 Magpie 中管理' : '未连接时尝试打开 Magpie，并同步模型'}</small></span></button>
+      <button role="menuitem" disabled={!desktop || complete} onClick={() => void action(use)}>
+        {complete ? <Check size={18}/> : <Plus size={18}/>}
+        <span>
+          <strong>{complete ? '已添加到 SuperCode' : added ? '补齐 Magpie 连接' : '使用 Magpie'}</strong>
+          <small>{complete ? '供应商与账号配置在 Magpie 中管理' : added
+            ? `为 ${missing.join('、')} 添加并设为默认连接`
+            : '未连接时尝试打开 Magpie，并同步模型'}</small>
+        </span>
+      </button>
       <p className="magpie-menu-note"><Info size={12}/>调用模型需要 Magpie 网关运行。关闭窗口后，后台网关可能仍在运行。</p>
   </>;
 }

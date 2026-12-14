@@ -399,6 +399,8 @@ pub fn run() {
             notifications::test_system_notification,
             notifications::open_system_notification_settings,
             agents::list_agents,
+            agents::get_opencode_v2_snapshots,
+            agents::set_opencode_v2_snapshots,
             agents::test_agent,
             agents::install_agent,
             agents::update_agent,

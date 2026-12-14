@@ -691,17 +691,34 @@ fn opencode_config(config: &Value, permission: &str) -> Value {
     }
     value
 }
-fn opencode_environment(config: &Value, permission: &str) -> [(String, String); 3] {
-    [
-        (
-            "OPENCODE_CONFIG_CONTENT".into(),
-            opencode_config(config, permission).to_string(),
-        ),
-        ("OPENCODE_DISABLE_AUTOUPDATE".into(), "true".into()),
+fn snapshot_preference(store: &crate::storage::Store, agent: &str) -> Result<Option<bool>, String> {
+    (agent == "opencode-v2").then(|| store.opencode_v2_snapshots()).transpose()
+}
+
+fn opencode_environment(
+    config: &Value,
+    permission: &str,
+    snapshots: Option<bool>,
+) -> Vec<(String, String)> {
+    let official = config["official"] == true;
+    let mut settings = if official {
+        google_plan::opencode_config(config, permission)
+    } else {
+        opencode_config(config, permission)
+    };
+    // Only v2 understands "snapshots". Scope it to this child process, never
+    // edit the user's OpenCode config or their project's Git configuration.
+    if let Some(enabled) = snapshots {
+        settings["snapshots"] = json!(enabled);
+    }
+    let mut env = vec![("OPENCODE_CONFIG_CONTENT".into(), settings.to_string())];
+    if !official {
+        env.push(("OPENCODE_DISABLE_AUTOUPDATE".into(), "true".into()));
         // A parent terminal may disable compaction. Managed chats keep native
         // automatic compaction enabled without changing global/project files.
-        ("OPENCODE_DISABLE_AUTOCOMPACT".into(), "false".into()),
-    ]
+        env.push(("OPENCODE_DISABLE_AUTOCOMPACT".into(), "false".into()));
+    }
+    env
 }
 // AI SDK appends /messages; the other Anthropic SDKs append /v1/messages.
 fn sdk_base(config: &Value) -> String {
@@ -898,6 +915,7 @@ async fn start_for(
     session: Option<&Session>,
     permission: &str,
     startup_model: Option<&str>,
+    snapshots: Option<bool>,
 ) -> Result<(Arc<Client>, mpsc::Receiver<Value>, Value), String> {
     let mut config = app
         .state::<AppState>()
@@ -917,7 +935,7 @@ async fn start_for(
             startup_model.or_else(|| session.and_then(|s| s.model.as_deref())),
         );
     }
-    start_configured(app, agent, cwd, session, permission, config, &launch, false).await
+    start_configured(app, agent, cwd, session, permission, config, &launch, false, snapshots).await
 }
 async fn start_configured(
     app: &AppHandle,
@@ -928,6 +946,7 @@ async fn start_configured(
     mut config: Value,
     launch: &Launch,
     connection_test: bool,
+    snapshots: Option<bool>,
 ) -> Result<(Arc<Client>, mpsc::Receiver<Value>, Value), String> {
     let controller = crate::linkage::is_controller(app, session.map(|s| s.id.as_str()))?;
     config["_supercodeController"] = json!(controller);
@@ -940,11 +959,7 @@ async fn start_configured(
     let mut args = vec![];
     if matches!(agent, "opencode" | "opencode-v2") {
         args.push("acp".into());
-        if config["official"] == true {
-            env.push(("OPENCODE_CONFIG_CONTENT".into(), google_plan::opencode_config(&config, permission).to_string()));
-        } else {
-            env.extend(opencode_environment(&config, permission));
-        }
+        env.extend(opencode_environment(&config, permission, snapshots));
     } else if agent == "gemini" && antigravity::is_launch(launch) {
         config["_antigravity"] = json!(true);
         if permission != "summary" && (controller || config["_supercodeSingleWorker"] == true) {
@@ -1082,6 +1097,7 @@ pub async fn test_provider_connection(
         profile.config.clone(),
         launch,
         true,
+        snapshot_preference(&app.state::<AppState>().store, &profile.agent)?,
     )
     .await?;
     let result = tokio::time::timeout(
@@ -1388,8 +1404,12 @@ pub async fn send(
         return Err("上一任务尚未结束".into());
     }
     let route = state.store.route(&s.agent, Some(&s.id))?;
+    // The running ACP process owns its launch settings. Use a single read for
+    // both the reuse decision and the new child, even if settings change mid-turn.
+    let snapshots = snapshot_preference(&state.store, &s.agent)?;
     let signature = json!([
         route.fingerprint(),
+        snapshots,
         client_features::tool_configuration(app)?,
         s.id,
         cwd,
@@ -1424,6 +1444,7 @@ pub async fn send(
             Some(s),
             permission,
             model.as_deref(),
+            snapshots,
         )
         .await?;
         (c, r, config, None)
@@ -1921,6 +1942,7 @@ pub async fn summary(
         .store
         .session_workspace(&session)?
         .path;
+    let snapshots = snapshot_preference(&app.state::<AppState>().store, &session.agent)?;
     let (client, mut rx, config) = if let Some(route) = route {
         if route
             .profile
@@ -1944,6 +1966,7 @@ pub async fn summary(
             gateway_startup_model(route.config.clone(), fresh.model.as_deref()),
             &launch,
             false,
+            snapshots,
         )
         .await?
     } else {
@@ -1954,6 +1977,7 @@ pub async fn summary(
             Some(&fresh),
             "summary",
             None,
+            snapshots,
         )
         .await?
     };
@@ -3439,11 +3463,43 @@ console.log('controller-role-ok');
         );
     }
     #[test]
+    fn opencode_v2_snapshots_default_off_and_apply_to_all_v2_connections() {
+        let store = crate::storage::Store::from_connection(
+            rusqlite::Connection::open_in_memory().unwrap(),
+        ).unwrap();
+        let config_for = |agent: &str, profile: Value, mode: &str| -> Value {
+            let snapshots = snapshot_preference(&store, agent).unwrap();
+            let env = opencode_environment(&profile, mode, snapshots);
+            let settings = env.iter().find(|(key, _)| key == "OPENCODE_CONFIG_CONTENT").unwrap();
+            serde_json::from_str(&settings.1).unwrap()
+        };
+        assert_eq!(snapshot_preference(&store, "opencode-v2").unwrap(), Some(false));
+        for enabled in [false, true, false] {
+            store.set_opencode_v2_snapshots(enabled).unwrap();
+            assert_eq!(snapshot_preference(&store, "opencode-v2").unwrap(), Some(enabled));
+            assert_eq!(snapshot_preference(&store, "opencode").unwrap(), None);
+            assert_eq!(snapshot_preference(&store, "gemini").unwrap(), None);
+            for mode in ["full", "ask", "read", "summary"] {
+                let google = config_for("opencode-v2", json!({"official":true}), mode);
+                assert_eq!(google["snapshots"], enabled);
+                assert_eq!(google["permissions"][0]["effect"], match mode {
+                    "full" => "allow", "ask" => "ask", _ => "deny"
+                });
+                let api = config_for("opencode-v2", json!({"baseUrl":"https://fixture.invalid/v1"}), mode);
+                assert_eq!(api["snapshots"], enabled);
+                assert!(api["provider"]["supercode"].is_object());
+                assert_eq!(api["compaction"]["auto"], true);
+                assert!(config_for("opencode", json!({}), mode).get("snapshots").is_none());
+            }
+        }
+    }
+
+    #[test]
     fn managed_opencode_compaction_overrides_disabled_parent_environment() {
         for mode in ["ask", "strict", "full", "read", "summary"] {
             let mut command = std::process::Command::new("controlled-protocol-peer");
             command.env("OPENCODE_DISABLE_AUTOCOMPACT", "true");
-            command.envs(opencode_environment(&json!({}), mode));
+            command.envs(opencode_environment(&json!({}), mode, None));
             let env = command
                 .get_envs()
                 .collect::<std::collections::HashMap<_, _>>();

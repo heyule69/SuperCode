@@ -624,7 +624,6 @@ progress::-webkit-progress-value { border-radius: var(--r-pill); }
 .copy-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
 /* Matches StreamReveal's bounded 700ms tail rather than surface-entry timing. */
 .stream-text-fragment { animation-duration: 700ms; animation-timing-function: var(--ease-std); }
-.message.assistant.streaming .message-content::after { content: ''; display: inline-block; width: 3px; height: 1em; margin-left: 4px; background: var(--accent); border-radius: var(--r-xs); vertical-align: text-bottom; animation: sc-pulse 1s var(--ease-std) infinite; }
 .composer-area.has-question .composer-footnote { display: flex; }
 .composer-area.has-question .composer-footnote > span { display: none; }
 .composer-area.has-question .composer-input { padding: 0; }

@@ -1,4 +1,5 @@
 import { SettingsFeedback } from './SettingsFeedback';
+import { SettingRow, SettingsSwitch } from './SettingsPage';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Download, FolderOpen, RefreshCw, X } from 'lucide-react';
 import { listen } from '@tauri-apps/api/event';
@@ -11,6 +12,41 @@ import './agentSettings.css';
 type Status = Agent & { phase?:string; message?:string; version?:string; source?:string; received?:number; total?:number };
 type Recovery = { id:string; version:string|null; status:'covered'|'unverified'|'unsupported'; referenceVersion?:string|null; canRollback:boolean; previousVersion?:string|null };
 const working = (s:Status) => ['downloading','installing','testing'].includes(s.phase??'');
+
+function OpenCodeSnapshots() {
+  const [enabled, setEnabled] = useState<boolean>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!desktop) return;
+    let active = true;
+    void call<boolean>('get_opencode_v2_snapshots').then(value => {
+      if (active) setEnabled(value);
+    }, e => { if (active) setError(String(e)); });
+    return () => { active = false; };
+  }, []);
+
+  async function save(value: boolean) {
+    setSaving(true);
+    setError('');
+    try {
+      await call('set_opencode_v2_snapshots', { enabled: value });
+      setEnabled(value);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className="agent-snapshots">
+    <SettingRow title="文件快照" description="开启后可用 /undo 恢复文件改动，大型项目可能需要更长时间才能回复。下条消息生效。">
+      <SettingsSwitch label="OpenCode 2 文件快照" checked={enabled === true} disabled={!desktop || enabled === undefined || saving} change={value => void save(value)} />
+    </SettingRow>
+    <SettingsFeedback error={error} clear={() => setError('')} />
+  </div>;
+}
+
 export default function AgentSettings({agents,busy,loadMcp,setLoadMcp,saveMcp}:{agents:Agent[];busy:boolean;loadMcp:boolean;setLoadMcp:(value:boolean)=>void;saveMcp:()=>Promise<void>}) {
   const [items,setItems]=useState<Status[]>(agents);
   const [releases,setReleases]=useState<Record<string,AgentRelease>>({});
@@ -81,6 +117,7 @@ export default function AgentSettings({agents,busy,loadMcp,setLoadMcp,saveMcp}:{
           {!healthy?<button className="primary-button" disabled={locked||!desktop||checking||!available} onClick={()=>void action('install_agent',{id:s.id,repair:s.phase==='failed',version:release?.latestVersion})}><Download size={14}/>{s.installed?'修复安装':'安装'}</button>:available&&state==='update'?<button className="primary-button" disabled={locked||checking} onClick={()=>void action('update_agent',{id:s.id,version:release.latestVersion})}><Download size={14}/>更新</button>:available&&state==='unknown'?<button className="quiet-button" disabled={locked||checking} onClick={()=>void action('update_agent',{id:s.id,version:release.latestVersion})}>安装最新版</button>:null}
         </>}</div></div>
         {working(s)?<progress aria-label={`${s.name} 安装进度`} max={s.total||undefined} value={s.total&&s.received!=null?s.received:undefined}/>:s.message?<p className={`agent-install-message ${s.phase==='failed'?'failed':''}`} role="status">{s.message}</p>:null}
+        {s.id === 'opencode-v2' && <OpenCodeSnapshots/>}
       </section>;
     })}</div>
     <p className="agent-settings-footnote">保留已有登录和配置。新版在独立目录安装，测试通过后启用；更新失败时继续使用原版本。</p>

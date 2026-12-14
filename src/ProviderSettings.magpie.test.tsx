@@ -40,6 +40,36 @@ it('distinguishes saved model counts from the current gateway state without auto
  expect(menu().querySelector('[data-state="reachable"]')?.textContent).toContain('后台运行');
  expect(mocks.call.mock.calls.filter(([command])=>command==='get_magpie_status')).toHaveLength(2);
 });
+it('shows existing Magpie connections after a new Agent is introduced and only offers to add the missing one', async () => {
+  const updated = vi.fn(async () => {});
+  const previous = managed().filter(p => p.agent !== 'opencode-v2');
+  mocks.call.mockImplementation(async (command: string) => {
+    if (command === 'list_provider_accounts') return [];
+    if (command === 'get_magpie_status') return { state: 'offline' };
+    if (command === 'use_magpie') return { models: 5000, added: 1 };
+  });
+  await render(previous, updated);
+  for (const agent of ['pi', 'opencode-v2']) {
+    await act(async () => node.querySelector<HTMLButtonElement>(`#providers-${agent}-tab`)!.click());
+    if (agent === 'pi') expect(rowButton('magpie:pi').textContent).toContain('5000 个模型');
+    await act(async () => trigger().click());
+    expect(menu().textContent).not.toContain('尚未添加到 SuperCode');
+    expect(menu().textContent).toContain('5/6 个 Agent');
+    expect(menu().textContent).toContain('已保存 5000 个模型');
+    expect(menu().querySelector('[data-state="offline"]')?.textContent).toContain('网关未连接');
+    expect(menuButton('补齐 Magpie 连接').textContent).toContain('OpenCode 2');
+    expect(menuButton('补齐 Magpie 连接').disabled).toBe(false);
+    if (agent === 'pi') await act(async () => trigger().click());
+  }
+  expect(mocks.call.mock.calls.some(([cmd]) => ['use_magpie', 'open_magpie'].includes(cmd))).toBe(false);
+  await act(async () => menuButton('补齐 Magpie 连接').click());
+  expect(mocks.call.mock.calls.filter(([cmd]) => cmd === 'use_magpie')).toHaveLength(1);
+  expect(updated).toHaveBeenCalledWith('opencode-v2', false);
+  await render(managed(), updated);
+  await act(async () => trigger().click());
+  expect(menuButton('已添加到 SuperCode').disabled).toBe(true);
+  expect(menu().textContent).not.toContain('补齐');
+});
 it('places Magpie in the toolbar and removes its API preset from every Agent picker',async()=>{
  await render();expect(trigger()).toBeTruthy();
  for(const agent of ['claude','codex','opencode','opencode-v2','pi','gemini']){
@@ -52,6 +82,8 @@ it('places Magpie in the toolbar and removes its API preset from every Agent pic
 it('only calls native actions on a user click and restores keyboard focus after Escape',async()=>{
  await render();expect(mocks.call.mock.calls.map(c=>c[0])).toEqual(['list_provider_accounts']);
  await act(async()=>trigger().click());expect(menu().querySelectorAll('[role="menuitem"]')).toHaveLength(5);
+ expect(menu().textContent).toContain('尚未添加到 SuperCode');
+ expect(mocks.call.mock.calls.some(([command])=>command==='get_magpie_status')).toBe(false);
  expect(document.activeElement?.textContent).toBe('刷新连接');
  await act(async()=>menu().dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})));expect(document.activeElement?.textContent).toBe('CC Switch 导入');
  await act(async()=>menu().dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})));expect(document.activeElement).toBe(menu().querySelector('a'));

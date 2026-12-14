@@ -15,3 +15,7 @@
 @media(max-width:800px){.agent-install-row{padding:16px}.agent-install-actions{gap:8px}.agent-install-ready{display:none}.agent-path-option{flex-wrap:wrap}.agent-path-option>span{flex-basis:100%}}
 @media(max-width:650px){.agent-install-main{flex-wrap:wrap;gap:12px}.agent-install-actions{margin-left:52px;flex-basis:calc(100% - 52px);justify-content:flex-end}.agent-settings-page .settings-page-heading{gap:10px;flex-wrap:wrap}}
 }
+@layer design {
+.agent-snapshots .setting-row { margin: 16px 0 0 56px; padding: 14px 0 0; border-top: 1px solid var(--line); min-height: 0; }
+@media(max-width:650px) { .agent-snapshots .setting-row { margin-left: 0; } }
+}
