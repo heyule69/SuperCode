@@ -47,7 +47,7 @@ export function PermissionMenu({ value, onChange, busy, agent = 'claude', label 
         </button>; })}
       </> : panel === 'help' ? <div className="permission-panel permission-help">
         <button type="button" className="permission-back" onClick={() => setPanel('options')}><ArrowLeft size={15}/>权限说明</button>
-        <p>{permissionDetails(agent)}</p><p>完全访问会取消工作区限制并跳过工具审批。Agent 发出的提问和授权请求仍会显示给你。</p>
+        <p>{permissionDetails(agent)}</p><p>{agent !== 'gemini' && '完全访问会取消工作区限制并跳过工具审批。'}Agent 发出的提问和授权请求仍会显示给你。</p>
         <p>只读用于分析和读取文件，不修改工作区。</p><p>切换影响下一次任务；已保存的权限选择会保留。</p>
       </div> : <div className="permission-panel full-access-confirm">
         <div className="permission-confirm-heading"><ShieldAlert size={21}/><strong>启用完全访问权限</strong></div>

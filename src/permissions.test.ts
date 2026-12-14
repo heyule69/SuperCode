@@ -50,12 +50,15 @@ it('accepts ordinary Claude plan edits without granting full access or replacing
   expect(planExecutionPermission('full', 'codex')).toBe('full');
 });
 
-it('stores Gemini permissions separately and only offers read and ask modes', () => {
+it('keeps Antigravity full access separate from other Agent permissions', () => {
   stored({ 'supercode.permissions.v2': JSON.stringify({ claude: 'full', gemini: 'read' }), 'supercode.execution-permissions.v1': JSON.stringify({ claude: 'full', gemini: 'ask' }) });
   expect(loadPermissionChoices('gemini', 'full')).toEqual({ claude: 'full', gemini: 'read' });
   expect(loadExecutionPermissionChoices({ gemini: 'read' })).toEqual({ claude: 'full', gemini: 'ask' });
-  expect(permissionOrder('gemini')).toEqual(['read', 'ask']);
-  expect(compatiblePermission('full', 'gemini')).toBe('ask');
+  expect(permissionOrder('gemini')).toEqual(['read', 'ask', 'full']);
+  expect(compatiblePermission('full', 'gemini')).toBe('full');
+  expect(permissionDetails('gemini')).toContain('完全访问');
+  stored({ 'supercode.permissions.v2': JSON.stringify({ gemini: 'full' }) });
+  expect(loadPermissionChoices('gemini', 'ask')).toEqual({ gemini: 'full' });
   for (const mode of ['auto', 'edit', 'deny']) expect(compatiblePermission(mode, 'gemini')).toBe('ask');
   expect(permissionDescription('ask', 'gemini')).toContain('Antigravity CLI');
   expect(permissionDescription('read', 'gemini')).toContain('不修改');

@@ -32,8 +32,8 @@ it('shows Codex planning and approvals and sends the native automatic reviewer m
   expect(document.activeElement).toBe(container.querySelector('[aria-label="权限模式"]'));
 });
 
-it('requires the existing explicit confirmation before full access and supports cancel', async () => {
-  await render(); await click('[aria-label="权限模式"]');
+it.each(['codex', 'gemini'])('requires explicit confirmation before full access for %s and supports cancel', async agent => {
+  await render('ask', false, agent); await click('[aria-label="权限模式"]');
   await act(async () => option('完全访问权限').click());
   expect(change).not.toHaveBeenCalled();
   expect(container.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('启用完全访问权限');
@@ -42,7 +42,7 @@ it('requires the existing explicit confirmation before full access and supports 
   await act(async () => option('完全访问权限').click());
   await click('.permission-confirm-actions .primary-button');
   expect(change).toHaveBeenCalledExactlyOnceWith('full');
-  await render('full');
+  await render('full', false, agent);
   expect(container.querySelector('.permission-chip')?.textContent).toBe('完全访问');
   expect(container.querySelector('.permission-chip.full-access .lucide-shield-alert')).not.toBeNull();
 });
@@ -95,7 +95,7 @@ it('shows only supported choices for each Agent, including all six native Claude
   for (const [agent, names] of [
     ['claude', ['计划模式（只读）', '请求批准', '自动接受编辑', '自动模式', '不询问', '完全访问权限']],
     ['opencode', ['只读', '请求批准', '完全访问权限']],
-    ['gemini', ['只读', '请求批准']],
+    ['gemini', ['只读', '请求批准', '完全访问权限']],
     ['pi', ['只读', '逐项批准', '读取自动批准', '完全访问权限']],
   ] as const) {
     await render('ask', false, agent); await click('[aria-label="权限模式"]');

@@ -4,6 +4,7 @@ import { call, desktop } from './api';
 import { useSideChatRecovery } from './useSideChatRecovery';
 import { useStableCallback } from './useStableCallback';
 import { ComposerTextarea } from './ComposerTextarea';
+import { ContextCompaction, compactionUnavailable } from './ContextCompaction';
 import { useComposerFileDrop } from './useComposerFileDrop';
 import { AddMenu, AttachmentStrip, ComposerSkills, ModelMenu, PermissionMenu } from './ComposerMenus';
 import { AgentIcon } from './AgentIcon';
@@ -145,6 +146,28 @@ export default function SideChat({draft,projectId,agent,connectionId,defaults,cl
     await call('respond_request',{id:request.id,result:reply});if(execute)permission(mode);resolveRequest(request.id!);await refresh();
   }
   const followups=useFollowups(session?.id??'',report);
+  const [compacting, setCompacting] = useState(false);
+  const compactBlocked = compactionUnavailable(session, busy, configuring, desktop);
+  async function compactContext(command = false) {
+    if (configuringLock.current || sendLock.current) return;
+    if (compactBlocked) { setError(compactBlocked); return; }
+    const chat = current.current;
+    if (!chat) return;
+    const operation = beginPendingConnection();
+    setConfiguring(true); setCompacting(true); setError('');
+    try {
+      const saved = await call<Session>('compact_session_context', { sessionId: chat.id });
+      if (!operation.active() || current.current?.id !== chat.id) return;
+      current.current = saved; setSession(saved);
+      if (command && inputRef.current === input) setInput('');
+    } catch (error) {
+      if (operation.active()) report(error);
+    } finally {
+      if (operation.active()) await refresh().catch(report);
+      operation.finish();
+      setConfiguring(false); setCompacting(false);
+    }
+  }
   const followupEditor=useFollowupEditor(session?.id??'',{
     getDraft:()=>({...options.current,text:inputRef.current}),
     setDraft:next=>{updateOptions(next);setInput(next.text);},
@@ -166,6 +189,7 @@ export default function SideChat({draft,projectId,agent,connectionId,defaults,cl
   async function stop(){const s=current.current;if(!s||stopping)return;setStopping(true);try{await call('interrupt_turn',{sessionId:s.id});}catch(e){setError(String(e));}finally{setStopping(false);}}
   async function send(){
     if(configuringLock.current||sendLock.current||importing||!hasDraft||followupEditor.busy)return;
+    if (!followupEditor.editingId && inputRef.current.trim() === '/compact') return compactContext(true);
     const sent={...options.current,text:inputRef.current.trim() || !options.current.attachments.some(a=>a.kind==='skill') ? inputRef.current : '请执行所选技能。'};if(followupEditor.editingId){await withPendingConnection(()=>followupEditor.save(sent));return;}
     sendLock.current=true;setSending(true);setError('');let s=current.current;const route=connectionRoute(s),operation=beginPendingConnection(route);
     try{await requireChatConnection(route.agent,route.id,s?.id);if(!operation.active())return;
@@ -178,6 +202,7 @@ export default function SideChat({draft,projectId,agent,connectionId,defaults,cl
   const composerDrop=useComposerFileDrop(paths=>addAttachments([],paths),report,!hidden&&!sending&&!followupEditor.busy);
   return <PlanDisplayContext.Provider value={planDisplay}><aside className="side-chat" aria-label="侧边聊天" hidden={hidden} inert={hidden}>{resizeHandle}
     <header className="side-chat-header"><MessageSquare size={16}/><strong>侧边聊天</strong>
+      <ContextCompaction key={session?.id} running={compacting} unavailable={compactBlocked} compact={() => void compactContext()} />
       {!embedded ? <button className="icon-button" aria-label="关闭侧边聊天" title="关闭侧边聊天" onClick={()=>{if(session)opened(session);close();}}><X size={16}/></button> : null}
     </header>
     <div className="side-chat-scroll" ref={area} onClickCapture={e=>{if((e.target as Element).closest('.turn-process-toggle, .activity-group-summary, .activity-row, .activity-toggle-more, .turn-artifacts, .artifact-feedback, .reply-translation'))stickToBottom.current=false;}} onScroll={()=>{const el=area.current;if(el)stickToBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;}}>

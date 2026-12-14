@@ -1876,7 +1876,7 @@ it('keeps local help usable without a supplier and permits retrying the draft af
   expect(call).toHaveBeenCalledWith('send_chat_message',expect.objectContaining({text:'待配置后发送'}));
 });
 
-it('selects the connected Gemini Agent and opens its model supplier tab without borrowing another account', async () => {
+it.each(['ask', 'full'])('sends an Antigravity chat with the selected connection and %s permission', async mode => {
   data.agents = [{ id: 'claude', name: 'Claude Code', installed: true, path: 'claude.exe', connected: true }, { id: 'gemini', name: 'Antigravity CLI', installed: true, path: 'agy.exe', connected: true }];
   data.profiles.push({ id: 'api:gemini', agent: 'gemini', name: 'Gemini API', model: 'gemini-test', hasCredential: true, current: true });
   await render(); await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Agent"]')!.click());
@@ -1884,9 +1884,16 @@ it('selects the connected Gemini Agent and opens its model supplier tab without 
   expect(option.textContent).toContain('Gemini API');
   await act(async () => option.click());
   expect(container.querySelector('[aria-label="Agent"]')!.textContent).toContain('Antigravity CLI');
+  expect(container.querySelector('.permission-chip')!.textContent).toBe('请求批准');
+  if (mode === 'full') {
+    await act(async () => container.querySelector<HTMLButtonElement>('.permission-chip')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('.permission-option-full')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('.permission-confirm-actions .primary-button')!.click());
+    expect(container.querySelector('.permission-chip')!.textContent).toBe('完全访问');
+  }
   await type('使用 Gemini 执行'); await send();
   expect(call).toHaveBeenCalledWith('create_session', expect.objectContaining({ agent: 'gemini', connectionId: 'api:gemini' }));
-  expect(call).toHaveBeenCalledWith('send_chat_message', expect.objectContaining({ text: '使用 Gemini 执行', model: 'gemini-test', permissionMode: 'ask' }));
+  expect(call).toHaveBeenCalledWith('send_chat_message', expect.objectContaining({ text: '使用 Gemini 执行', model: 'gemini-test', permissionMode: mode, readOnly: false }));
 });
 
 it('sends reported Gemini native commands and shows its correct local status', async () => {
@@ -1901,13 +1908,75 @@ it('sends reported Gemini native commands and shows its correct local status', a
   expect(call).not.toHaveBeenCalledWith('execute_agent_command', expect.anything());
 });
 
-it('reports unsupported Gemini manual compaction without calling the runtime or clearing the draft', async () => {
+it('keeps the command and explains why an empty chat cannot be compacted', async () => {
   localStorage.setItem('supercode.agent', 'gemini');
   await render(); await type('/compact'); await send();
-  expect(container.querySelector('[role="alert"]')!.textContent).toContain('Antigravity CLI 当前不支持手动压缩');
+  expect(container.querySelector('[role="alert"]')!.textContent).toContain('先发送一条消息');
   expect(container.querySelector<HTMLTextAreaElement>('.composer textarea')!.value).toBe('/compact');
   expect(call).not.toHaveBeenCalledWith('compact_session_context', expect.anything());
   expect(call).not.toHaveBeenCalledWith('create_session', expect.anything());
+});
+
+function compactionChat(agent: string, status = 'idle') {
+  localStorage.setItem('supercode.session', 'compact-chat');
+  data.sessions = [{ id: 'compact-chat', projectId: 'existing', title: '整理会话', agent, connectionId: 'api:' + agent, model: 'test-model', nativeId: 'original', status, turnId: null, updatedAt: 1 }];
+  messages = [{ id:'first',seq:1,sessionId:'compact-chat',role:'user',kind:'userMessage',text:'保留这条消息',data:{} }];
+}
+
+it.each(['codex','claude','opencode','opencode-v2','pi','gemini'])('confirms compaction for %s without sending or losing the composer draft', async agent => {
+  compactionChat(agent);
+  const base = vi.mocked(call).getMockImplementation()!;
+  vi.mocked(call).mockImplementation(async (command, args) => {
+    if (command !== 'compact_session_context') return base(command, args);
+    data.sessions[0].nativeId = null;
+    messages.push({ id:'summary',seq:2,sessionId:'compact-chat',role:'system',kind:'modelSwitch',text:'上下文已压缩',data:{compactOnly:true,contextMode:'summary'} });
+    return data.sessions[0];
+  });
+  await render(); await type('保留未发送的草稿');
+  const trigger = container.querySelector<HTMLButtonElement>('[aria-label="压缩上下文"]')!;
+  await act(async () => trigger.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('.context-compaction-panel .quiet-button')!.click());
+  expect(call).not.toHaveBeenCalledWith('compact_session_context', expect.anything());
+  await act(async () => trigger.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('.context-compaction-panel .primary-button')!.click());
+  expect(vi.mocked(call).mock.calls.filter(([cmd])=>cmd==='compact_session_context')).toEqual([['compact_session_context',{sessionId:'compact-chat'}]]);
+  expect(container.querySelector<HTMLTextAreaElement>('.composer textarea')!.value).toBe('保留未发送的草稿');
+  expect(container.querySelector('.model-switch-marker')?.textContent).toContain('上下文已压缩');
+  expect(call).not.toHaveBeenCalledWith('send_chat_message',expect.anything());
+});
+
+it('locks compaction while working and retains the current draft if compression fails', async () => {
+  compactionChat('gemini');
+  const base = vi.mocked(call).getMockImplementation()!;
+  let reject!: (reason: Error) => void;
+  vi.mocked(call).mockImplementation(async (command,args) => command === 'compact_session_context' ? new Promise((_,fail)=>{reject=fail;}) : base(command,args));
+  await render(); await type('/compact'); await send();
+  expect(container.querySelector('[aria-label="正在压缩上下文"]')).not.toBeNull();
+  await type('新写的草稿'); await send();
+  expect(call).not.toHaveBeenCalledWith('send_message',expect.anything());
+  await act(async () => reject(new Error('上下文压缩失败，聊天记录未改动')));
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('上下文压缩失败');
+  expect(container.querySelector<HTMLTextAreaElement>('.composer textarea')!.value).toBe('新写的草稿');
+  expect(container.querySelector('button[aria-label="压缩上下文"]')).not.toBeNull();
+});
+
+it('blocks manual compression during a task and leaves the draft alone', async () => {
+  compactionChat('codex', 'running');
+  await render();
+  await act(async () => container.querySelector<HTMLButtonElement>('.context-action-trigger')!.click());
+  expect(container.querySelector('.context-compaction-panel')?.textContent).toContain('等当前任务结束');
+  expect(container.querySelector<HTMLButtonElement>('.context-compaction-panel .primary-button')!.disabled).toBe(true);
+  expect(call).not.toHaveBeenCalledWith('compact_session_context',expect.anything());
+});
+
+it('clears only the submitted compact command when the summary is saved', async () => {
+  compactionChat('gemini');
+  const base = vi.mocked(call).getMockImplementation()!;
+  vi.mocked(call).mockImplementation(async (command,args) => command === 'compact_session_context' ? { ...data.sessions[0], nativeId:null } : base(command,args));
+  await render(); await type('/compact'); await send();
+  expect(call).toHaveBeenCalledWith('compact_session_context', {sessionId:'compact-chat'});
+  expect(container.querySelector<HTMLTextAreaElement>('.composer textarea')!.value).toBe('');
+  expect(call).not.toHaveBeenCalledWith('send_message',expect.anything());
 });
 
 it('hides the stale model, supplier icon and quota before sending an unconfigured historical chat', async () => {

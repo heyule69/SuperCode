@@ -7,8 +7,7 @@ export const permissionNames: Record<PermissionMode, string> = {
 export function permissionOrder(agent: string): PermissionMode[] {
   if (agent === 'codex') return ['read', 'ask', 'auto', 'full'];
   if (agent === 'claude') return ['read', 'ask', 'edit', 'auto', 'deny', 'full'];
-  if (agent === 'gemini') return ['read', 'ask'];
-  if ((agent === 'opencode' || agent === 'opencode-v2')) return ['read', 'ask', 'full'];
+  if (agent === 'gemini' || agent === 'opencode' || agent === 'opencode-v2') return ['read', 'ask', 'full'];
   return ['read', 'strict', 'ask', 'full'];
 }
 export function visiblePermission(mode: PermissionMode, agent: string): PermissionMode {
@@ -79,6 +78,6 @@ export function permissionDetails(agent: string) {
   if (agent === 'codex') return '请求批准与帮我批准都保留工作区沙箱；前者交给你确认额外权限，后者使用 Codex 原生自动审查。自动审查拒绝时保留拒绝结果，不自动改为完全访问。';
   if (agent === 'pi') return '逐项批准会确认每次工具调用；读取自动批准会直接执行读取工具，修改和其他工具调用仍向你询问。';
   if ((agent === 'opencode' || agent === 'opencode-v2')) return 'OpenCode 提供读取限定、工具请求批准和工具允许执行三种规则；SuperCode 只传递你明确选择的本次允许或拒绝。';
-  if (agent === 'gemini') return '只读使用 Antigravity 的计划模式。工具审批交给你决定。';
+  if (agent === 'gemini') return '只读使用 Antigravity 的计划模式。选择请求批准时，由你确认需要审批的操作。完全访问会让 Antigravity CLI 自动批准工具请求，仍遵守明确设置的权限规则。';
   return 'Claude 使用原生 plan、manual、acceptEdits、auto、dontAsk 和 bypassPermissions 模式。自动模式由 Claude 评估风险；不询问会拒绝需要审批的操作。能力受本机 Claude 版本和平台策略约束，失败不会切换为完全访问。';
 }

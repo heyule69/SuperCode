@@ -33,15 +33,28 @@ pub(crate) fn is_launch(launch: &Launch) -> bool {
             .is_some_and(|name| name.eq_ignore_ascii_case("agy"))
 }
 
+fn execution_mode(permission: &str) -> &'static str {
+    match permission {
+        "read" | "summary" => "plan",
+        "full" => "accept-edits",
+        _ => "default",
+    }
+}
+
 pub(super) fn args(permission: &str) -> Vec<String> {
-    let mode = if matches!(permission, "read" | "summary") {
-        "plan"
-    } else {
-        "default"
-    };
-    ["--mode", mode, "acp", "--disable-telemetry"]
-        .map(str::to_owned)
-        .to_vec()
+    let mut args = [
+        "--mode",
+        execution_mode(permission),
+        "acp",
+        "--disable-telemetry",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    // ACP's edit mode and its process-wide tool approval policy are separate.
+    if permission == "full" {
+        args.push("--dangerously-skip-permissions".into());
+    }
+    args
 }
 
 pub(super) fn validate(initialized: &Value) -> Result<(), String> {
@@ -306,16 +319,19 @@ pub(super) async fn configure_session(
     model: Option<&str>,
     effort: Option<&str>,
 ) -> Result<(), String> {
-    let read_only = matches!(permission, "read" | "summary");
+    let selected = execution_mode(permission);
+    let unsupported = match selected {
+        "plan" => Some("此 Antigravity CLI 未公开只读计划模式。"),
+        "accept-edits" => Some("此 Antigravity CLI 未提供完全访问所需的自动接受编辑模式。"),
+        _ => None,
+    };
     if let Some(mode) = config_option(state, "mode") {
-        let selected = if read_only { "plan" } else { "default" };
         if options(&mode["options"]).any(|item| item["value"] == selected) {
             set_config(client, session_id, mode, selected).await?;
-        } else if read_only {
-            return Err("此 Antigravity CLI 未公开只读计划模式。".into());
+        } else if let Some(reason) = unsupported {
+            return Err(reason.into());
         }
     } else if let Some(modes) = state["modes"]["availableModes"].as_array() {
-        let selected = if read_only { "plan" } else { "default" };
         if modes.iter().any(|item| item["id"] == selected) {
             client
                 .request(
@@ -324,11 +340,11 @@ pub(super) async fn configure_session(
                     30,
                 )
                 .await?;
-        } else if read_only {
-            return Err("此 Antigravity CLI 未公开只读计划模式。".into());
+        } else if let Some(reason) = unsupported {
+            return Err(reason.into());
         }
     }
-    // The CLI also accepts --mode plan before acp when no mode selector is exposed.
+    // The CLI also accepts --mode before acp when no mode selector is exposed.
     if let Some(model) = model {
         let option = config_option(state, "model").ok_or("Antigravity 未公开模型选项。")?;
         set_config(client, session_id, option, model).await?;
@@ -422,6 +438,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_full_access_auto_approves_antigravity_tools() {
+        assert_eq!(
+            args("full"),
+            [
+                "--mode",
+                "accept-edits",
+                "acp",
+                "--disable-telemetry",
+                "--dangerously-skip-permissions"
+            ]
+        );
+        assert_eq!(
+            args("ask"),
+            ["--mode", "default", "acp", "--disable-telemetry"]
+        );
+        for permission in ["read", "summary"] {
+            assert_eq!(
+                args(permission),
+                ["--mode", "plan", "acp", "--disable-telemetry"]
+            );
+        }
+    }
+
+    #[test]
     fn only_native_quota_rows_confirm_a_saved_google_login() {
         assert!(has_account_quota(
             &json!({"status":"SUCCESS","response":"Gemini Models\tWeekly Limit Remaining\t0%\t2026-12-12T22:46:24Z\n"}).to_string()
@@ -445,7 +485,7 @@ rl.on("line", line => {
     const send = result => console.log(JSON.stringify({jsonrpc:"2.0",id,result}));
     if (method === "initialize") return send({protocolVersion:1,agentInfo:{name:"Antigravity ACP Server",version:"1.5.28"}});
     if (method === "session/new") return send({sessionId:"agy-fixture",configOptions:[
-        {id:"mode",options:[{value:"default"},{value:"plan"}]},
+        {id:"mode",options:[{value:"default"},{value:"plan"},{value:"accept-edits"}]},
         {id:"model",options:[{value:"gemini-fixture"}]},
     ]});
     if (method === "session/set_config_option") { calls.push(params); return send({}); }
@@ -480,6 +520,8 @@ rl.on("line", line => {
                 None,
             )
             .await?;
+            configure_session(&client, "agy-fixture", &state, "full", None, None).await?;
+            configure_session(&client, "agy-fixture", &state, "ask", None, None).await?;
             probe_request(&client, &mut events, "fixture/state", json!({})).await
         }
         .await;
@@ -489,6 +531,8 @@ rl.on("line", line => {
             json!([
                 {"sessionId":"agy-fixture","configId":"mode","value":"plan"},
                 {"sessionId":"agy-fixture","configId":"model","value":"gemini-fixture"},
+                {"sessionId":"agy-fixture","configId":"mode","value":"accept-edits"},
+                {"sessionId":"agy-fixture","configId":"mode","value":"default"},
             ])
         );
     }

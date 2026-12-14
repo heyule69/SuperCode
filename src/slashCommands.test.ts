@@ -29,11 +29,11 @@ describe('agent command routing', () => {
     expect(commands.filter(c=>c.skill).map(c=>c.name)).toEqual(['/skill:status','/save','/skill:save','/plugin:save']);
     expect(parseCommand('/plugin:save 请保存\n项目状态')).toEqual({command:'/plugin:save',argument:'请保存\n项目状态'});
   });
-  it('discovers Gemini native commands without advertising unsupported manual compaction', () => {
+  it('offers SuperCode compaction once even when Antigravity reports a native command', () => {
     const commands = commandMatches('/', 'gemini', ['review', 'mcp:list', 'compact', '../../bad']);
     expect(commands.find(command => command.name === '/review')?.detail).toContain('Antigravity CLI');
     expect(commands.some(command => command.name === '/mcp:list')).toBe(true);
-    expect(commands.some(command => command.name === '/compact')).toBe(false);
+    expect(commands.filter(command => command.name === '/compact')).toEqual([{name:'/compact', detail:'压缩当前对话上下文'}]);
     expect(commands.some(command => command.name === '/goal')).toBe(false);
   });
 });

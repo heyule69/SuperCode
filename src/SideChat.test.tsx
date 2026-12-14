@@ -46,6 +46,30 @@ async function render(draft:SideDraft, options:Partial<ComponentProps<typeof Sid
   await act(async()=>root.render(<SideChat draft={draft} projectId="" agent="pi" connectionId={draft.connectionId??'@local'} defaults={defaults} close={()=>{}} opened={()=>{}} openFile={()=>{}} showDiff={()=>{}} providerRequired={providerRequired} {...options}/>));
 }
 async function send() {await act(async()=>{container.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});}
+it('compacts only the side session and keeps its draft without enqueueing a message', async () => {
+  missing = false;
+  const base = vi.mocked(call).getMockImplementation()!;
+  vi.mocked(call).mockImplementation(async (command, args) => {
+    if (command === 'compact_session_context') return { ...sessions[0], nativeId: null };
+    return base(command, args);
+  });
+  await render({key:'side-compact',text:'第一条消息'});
+  const click = async (selector:string) => act(async () => container.querySelector<HTMLButtonElement>(selector)!.click());
+  await click('.context-action-trigger');
+  expect(container.querySelector<HTMLButtonElement>('.context-compaction-panel .primary-button')!.disabled).toBe(true);
+  await click('.context-compaction-panel .quiet-button');
+  await send();
+  const draft = container.querySelector<HTMLTextAreaElement>('[aria-label="侧边聊天消息"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(draft,'保留草稿');
+    draft.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await click('.context-action-trigger');
+  await click('.context-compaction-panel .primary-button');
+  expect(call).toHaveBeenCalledWith('compact_session_context', {sessionId:'side'});
+  expect(draft.value).toBe('保留草稿');
+  expect(vi.mocked(call).mock.calls.filter(([cmd]) => cmd === 'enqueue_followup')).toHaveLength(1);
+});
 it.each(['fast','ultrafast'])('snapshots official speed %s and Ultra options into a queued side-chat turn',async serviceTier=>{
   missing=false;
   await render({key:'official-speed',text:'保留速度',connectionId:'@official',payload:{...defaults,model:'official-model',effort:'ultra',serviceTier}},{agent:'codex'});
@@ -103,7 +127,7 @@ it('adds dropped Excel and unknown files to the side chat as path references', a
     expect(call).not.toHaveBeenCalledWith('import_image_attachment',expect.anything());
   } finally { vi.mocked(document.elementFromPoint).mockRestore(); }
 });
-it('sends a Gemini side chat with its own name and approval mode while keeping other Agent permissions separate', async () => {
+it.each(['ask', 'full'])('sends an Antigravity side chat with %s permission while keeping other Agent permissions separate', async mode => {
   missing = false;
   localStorage.setItem('supercode.execution-permissions.v1', JSON.stringify({ claude: 'full' }));
   await render({ key: 'gemini-draft', text: 'Gemini 侧边任务', connectionId: 'gemini-api' }, { agent: 'gemini' });
@@ -111,13 +135,15 @@ it('sends a Gemini side chat with its own name and approval mode while keeping o
   expect(container.querySelector('.side-chat-agent img')!.getAttribute('src')).toBe('/brands/google.png');
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="侧边聊天权限模式"]')!.click());
   const options = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
-  expect(options.map(option => option.querySelector('strong')!.textContent)).toEqual(['只读', '请求批准']);
-  await act(async () => options.find(option => option.querySelector('strong')!.textContent === '请求批准')!.click());
+  expect(options.map(option => option.querySelector('strong')!.textContent)).toEqual(['只读', '请求批准', '完全访问权限']);
+  const label = mode === 'full' ? '完全访问权限' : '请求批准';
+  await act(async () => options.find(option => option.querySelector('strong')!.textContent === label)!.click());
+  if (mode === 'full') await act(async () => container.querySelector<HTMLButtonElement>('.permission-confirm-actions .primary-button')!.click());
   await send();
   expect(call).toHaveBeenCalledWith('check_chat_connection', { agent: 'gemini', connectionId: 'gemini-api', sessionId: null });
   expect(call).toHaveBeenCalledWith('create_session', expect.objectContaining({ agent: 'gemini', connectionId: 'gemini-api' }));
-  expect(call).toHaveBeenCalledWith('enqueue_followup', expect.objectContaining({ payload: expect.objectContaining({ text: 'Gemini 侧边任务', permissionMode: 'ask', readOnly: false }) }));
-  expect(JSON.parse(localStorage.getItem('supercode.execution-permissions.v1')!)).toEqual({ claude: 'full', gemini: 'ask' });
+  expect(call).toHaveBeenCalledWith('enqueue_followup', expect.objectContaining({ payload: expect.objectContaining({ text: 'Gemini 侧边任务', permissionMode: mode, readOnly: false }) }));
+  expect(JSON.parse(localStorage.getItem('supercode.execution-permissions.v1')!)).toEqual({ claude: 'full', gemini: mode });
 });
 it.each([
   ['D:/外部目录/报告.pdf','open','打开文件'],

@@ -16,7 +16,7 @@ export const slashCommands: SlashCommand[] = [
 ];
 export function commandMatches(input: string, agent: string, native: string[] = [], skills: Skill[] = []) {
   if (!/^\/[\p{L}\p{N}_:.-]*$/iu.test(input)) return [];
-  const commands = slashCommands.filter(c => (!c.agent || c.agent === agent) && !(agent === 'gemini' && c.name === '/compact'));
+  const commands = slashCommands.filter(c => !c.agent || c.agent === agent);
   for (const skill of skills) {
     if (skill.error) continue;
     const name = skill.name.trim().toLowerCase().replace(/[^\p{L}\p{N}_:.-]+/gu, '-');
@@ -32,7 +32,6 @@ export function commandMatches(input: string, agent: string, native: string[] = 
   }
   if (['claude', 'opencode', 'opencode-v2', 'pi', 'gemini'].includes(agent)) for (const name of native) {
     const command = `/${name}`;
-    if (agent === 'gemini' && command === '/compact') continue;
     if (/^\/[\w:-]+$/.test(command) && !commands.some(c => c.name === command)) commands.push({ name: command, detail: `本机 ${({ claude: 'Claude', opencode: 'OpenCode 1', 'opencode-v2': 'OpenCode 2', pi: 'Pi', gemini: 'Antigravity CLI' } as Record<string,string>)[agent]} 提供的命令` });
   }
   return commands.filter(c => c.name.startsWith(input.toLowerCase()));

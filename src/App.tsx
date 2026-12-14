@@ -27,6 +27,7 @@ import { documentTab, useRightPane, workspaceTab } from './rightPaneState';
 import RightPane from './RightPane';
 const DocumentPanel = lazy(() => import('./DocumentPanel'));
 import { UsageIndicator } from './UsageIndicator';
+import { ContextCompaction, compactionUnavailable } from './ContextCompaction';
 import { modelContextWindow } from './modelContext';
 import { PlatformUsageIndicator } from './PlatformUsageView';
 import type { TokenUsage, UsageRecord } from './usage';
@@ -329,7 +330,11 @@ export default function App() {
   const availableLinkageCatalogs=useMemo(()=>linkageCatalogs(agents,profiles,officialAgents,[linkageController,linkageExecutor]),[agents,profiles,officialAgents,agentId,connectionId,model,effort,linkageExecutor.agentId,linkageExecutor.connectionId,linkageExecutor.modelId]);
   const runningConnections = useMemo(() => inUseProviderConnections(sessions, profiles, officialAgents, [...pendingProviderConnections.current.values(), ...(sidePendingConnection ? [sidePendingConnection] : [])], backendRunningConnections), [sessions, profiles, officialAgents, pendingSends, sidePendingConnection, backendRunningConnections]);
   const activeProfile = profiles.find(p => p.agent === agentId && p.id === connectionId);
-  const [handoffTarget, setHandoffTarget] = useState('');
+  const [modelTarget, setHandoffTarget] = useState('');
+  const [compactingId, setCompactingId] = useState<string | null>(null);
+  const compacting = compactingId === sessionId;
+  const handoffTarget = compacting ? '@compact' : modelTarget;
+  const compactBlocked = compactionUnavailable(session, busy || activeSessionIds.includes(sessionId), configuring, desktop);
   const profileRevision = `${agentId}:${sessionId}:${connectionId}:${JSON.stringify(activeProfile ?? null)}:${officialAgents.join(',')}:${connectionRevision}`;
   const quotaRevision = `${agentId}:${connectionId}:${JSON.stringify(activeProfile ?? null)}:${officialAgents.join(',')}:${connectionRevision}`;
   const currentModelSource = modelSourceRevision === profileRevision ? modelSource : undefined;
@@ -786,16 +791,24 @@ export default function App() {
     if (busy && !goalControl && !['/new', '/clear'].includes(command)) { setError('请先停止或完成当前会话的任务，再使用命令。'); return; }
     if (['/new', '/clear'].includes(command)) { setInput(''); await newSession(); return; }
     if (command === '/compact') {
-      if (agentId === 'gemini') { setError('Antigravity CLI 当前不支持手动压缩。可使用 /new 开始新聊天，原聊天记录会保留。'); return; }
-      if (!sessionId || !session?.model) { setError('先发送一条消息，再压缩上下文'); return; }
-      setConfiguring(true); setHandoffTarget('@compact');
-      const id=sessionId;
+      if (configuringLock.current || sendLocks.current.has(sessionId)) return;
+      if (compactBlocked) { setError(compactBlocked); return; }
+      const id = sessionId;
+      setConfiguring(true); setCompactingId(id);
       try {
-        const saved=await call<Session>('compact_session_context',{sessionId:id});
-        if (current.current.sessionId===id) { current.current.nativeId=saved.nativeId; setUsage(undefined); setInput(''); await loadMessages(id); }
-        await refresh();
-      } catch(e) { report(e); await refresh(); }
-      finally { setConfiguring(false); setHandoffTarget(''); }
+        const saved = await call<Session>('compact_session_context', { sessionId: id });
+        if (current.current.sessionId === id) {
+          current.current.nativeId = saved.nativeId;
+          setUsage(undefined);
+          if (!preserveDraft && inputRef.current === input) setInput('');
+          await loadMessages(id);
+        }
+      } catch (e) {
+        if (current.current.sessionId === id) report(e);
+      } finally {
+        await refresh().catch(report);
+        setConfiguring(false); setCompactingId(null);
+      }
       return;
     }
     if (command === '/model') { setSettingsTab('providers'); openSettings(); setInput(''); return; }
@@ -814,14 +827,7 @@ export default function App() {
       } catch (e) { report(e); } finally { flight.finish(); }
       return;
     }
-    if (command === '/compact' && ['opencode', 'opencode-v2', 'pi'].includes(agentId)) {
-      if (!sessionId || !desktop) { setError('先发送一条消息，再压缩上下文。'); return; }
-      const flight = beginSending();
-      try { await call('compact_session_context', { sessionId }); setInput(''); await refresh(); await loadMessages(sessionId); }
-      catch (e) { report(e); } finally { flight.finish(); }
-      return;
-    }
-    if (!['/goal', '/goal-create', '/goal-status', '/compact'].includes(command) || agentId !== 'codex') { setError('当前 Agent 不支持此命令。输入 / 查看可用命令。'); return; }
+    if (!['/goal', '/goal-create', '/goal-status'].includes(command) || agentId !== 'codex') { setError('当前 Agent 不支持此命令。输入 / 查看可用命令。'); return; }
     if (!desktop) { setError('原生命令需要在桌面版运行。'); return; }
     const flight = beginSending();
     try {
@@ -1189,7 +1195,13 @@ export default function App() {
             <AgentMenu value={agentId} agents={agents} busy={configuring} choose={switchAgent}/>
             <ModelMenu selectionScope={draftKey.current} codexRevision={agents.find(agent => agent.id === 'codex')?.path ?? ''} value={model} models={modelSourceRevision === profileRevision ? models : []} catalogLoaded={modelCatalogRevision === profileRevision} catalogWarning={modelCatalogRevision === profileRevision ? modelCatalogWarning : ''} profiles={profiles} activeProfile={activeProfile} connectionId={connectionId} order={connectionOrder} source={currentModelSource} busy={busy || configuring} loading={loadingModels} agent={agentId} choose={chooseModel} reload={force => void loadModels(force)} manage={() => {setProviderSettingsAgent(agentId);setSettingsTab('providers');openSettings();}} effort={effort} setEffort={chooseEffort} serviceTier={serviceTier} setServiceTier={chooseServiceTier} hasConversation={!!session?.nativeId} />
             <button className={`send-button${stopMode ? ' stop-button' : ''}`} type={stopMode ? 'button' : 'submit'} disabled={stopMode ? !session?.turnId && !linkage.state.active || stopping : configuring || !hasDraft || sending || importingImages || followupEditor.busy} onClick={stopMode ? event=>{event.preventDefault();void stop();} : undefined} aria-label={stopMode ? '停止生成' : followupEditor.editingId ? '发送修改' : busy && hasDraft ? '加入队列' : '发送消息'} title={stopMode ? '停止生成' : followupEditor.editingId ? '发送修改，保留原来的顺序' : busy && hasDraft ? '加入队列，当前任务完成后发送' : '发送消息'}>{stopMode ? <Square size={14} fill="currentColor" /> : <ArrowUp size={18} />}</button></div></div>
-        </form><div className="composer-footnote"><span /><div>{showPlatformQuota ? <PlatformUsageIndicator key={`${agentId}:${connectionId}`} agent={agentId} connectionId={agentId === 'codex' && connectionId === '@local' ? '@official' : connectionId} revision={quotaRevision} source={quotaSource} openStats={() => {setSettingsTab('quota');openSettings();}} /> : null}<UsageIndicator key={`${sessionId}:${agentId}:${connectionId}:${model}`} usage={usage} contextWindow={contextFallbackWindow} /><span>{prefs.enterSend ? 'Enter 发送' : 'Ctrl Enter 发送'} · Shift Enter 换行</span></div></div>
+        </form><div className="composer-footnote"><span /><div>{showPlatformQuota ? <PlatformUsageIndicator key={`${agentId}:${connectionId}`} agent={agentId} connectionId={agentId === 'codex' && connectionId === '@local' ? '@official' : connectionId} revision={quotaRevision} source={quotaSource} openStats={() => {setSettingsTab('quota');openSettings();}} /> : null}
+          <div className="context-tools">
+            <UsageIndicator key={`${sessionId}:${agentId}:${connectionId}:${model}`} usage={usage} contextWindow={contextFallbackWindow} />
+            <ContextCompaction key={sessionId} usage={usage} contextWindow={contextFallbackWindow} running={compacting}
+              unavailable={compactBlocked} compact={() => void handleCommand('/compact', '', true)} />
+          </div>
+          <span>{prefs.enterSend ? 'Enter 发送' : 'Ctrl Enter 发送'} · Shift Enter 换行</span></div></div>
       </div>
     </main>
     </div>
