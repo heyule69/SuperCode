@@ -6,7 +6,7 @@ const dir = process.env.SUPERCODE_LAYOUT_OUTPUT || '.supercode/design-implementa
 fs.mkdirSync(dir, { recursive: true });
 const baseUrl = process.env.SUPERCODE_TEST_URL || 'http://127.0.0.1:1420';
 const results = [];
-function fixture({ theme, draft, active, chatEffects = false, emptyProjects = false, delayStartup = false }) {
+function fixture({ theme, draft, active, providerLayout = false, chatEffects = false, emptyProjects = false, delayStartup = false }) {
   localStorage.clear();
   localStorage.setItem('supercode.theme', theme);
   localStorage.setItem('supercode.preferences', JSON.stringify({ theme, prism:chatEffects?{codeGradient:true,codeGlow:true,streamCursor:true,sessionRing:true}:undefined, defaultAgent: 'codex', autoTranslateReplies: false, animations: true, uiSize: 13, chatSize: 14 }));
@@ -15,6 +15,13 @@ function fixture({ theme, draft, active, chatEffects = false, emptyProjects = fa
   if (active) { localStorage.setItem('supercode.session', 'fixture-chat'); localStorage.setItem('supercode.project', 'p'); }
   const projects = emptyProjects ? [] : [{ id: 'p', name: '隔离项目', path: 'D:/fixture' }];
   const profile = { id: 'test:codex', agent: 'codex', name: '隔离模型目录', model: 'test-model', hasCredential: true, current: true, providerId: 'custom', models: ['test-model', 'test-model-2'] };
+  const connections = providerLayout ? [
+    { id:'magpie:claude', name:'Magpie', providerId:'magpie', source:'magpie', model:'auto/GLM-5.2', current:true, models:Array.from({length:69},(_,i)=>'model-'+i) },
+    { id:'glm', name:'智谱 GLM · GLM Coding Plan', providerId:'zai', endpointHost:'open.bigmodel.cn', model:'glm-5.3', models:['glm-5.3','glm-5.3-air','glm-5.2','glm-4.6v'] },
+    { id:'sevnx', name:'Sevnx', providerId:'custom', endpointHost:'api.sevnx.com', model:'claude-opus-5-5', models:['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5'] },
+    { id:'deepseek', name:'DeepSeek', providerId:'deepseek', endpointHost:'api.deepseek.com', model:'deepseek-flash' },
+    { id:'aliyun', name:'阿里云-deepseek', providerId:'custom', source:'ccswitch', endpointHost:'dashscope.aliyuncs.com', model:'deepseek-v4.1-flash', credentialError:'配置无法读取，请重新配置' },
+  ].map(p => ({agent:'claude',current:false,hasCredential:!p.credentialError,...p})) : [];
   const source = { providerId: 'custom', providerName: '隔离供应商', mark: 'T', available: true };
   const models = Array.from({ length: 16 }, (_, index) => ({ id: `test-model${index || ''}`, model: index ? `test-model-${index + 1}` : 'test-model', displayName: `模型 ${index + 1}`, isDefault: !index, supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'].map(reasoningEffort => ({ reasoningEffort, description: '' })) }));
   let seq = 0;
@@ -30,6 +37,7 @@ function fixture({ theme, draft, active, chatEffects = false, emptyProjects = fa
   }
   window.isTauri = true;
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+  let connectionOrder;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
     transformCallback: callback => { const id = ++seq; callbacks.set(id, callback); return id; },
@@ -41,7 +49,18 @@ function fixture({ theme, draft, active, chatEffects = false, emptyProjects = fa
       if (command === 'plugin:event|listen') { events.set(args.handler, args.event); return args.handler; }
       if (command === 'plugin:event|unlisten') { events.delete(args.eventId); return; }
       if (command.startsWith('plugin:')) return false;
-      if (command === 'bootstrap') return { projects, sessions: active ? [{ id: 'fixture-chat', projectId: 'p', title: chatEffects?'检查外观设置':'设计回归样例', agent: 'codex', model: 'test-model', connectionId: profile.id, status: chatEffects ? 'running' : 'idle', nativeId: chatEffects?'stream-test':null, turnId: chatEffects?'example':null, updatedAt: 1 }] : [], profiles: [profile], officialAgents: [], agents: ['codex','claude'].map(id => ({ id, name: id === 'codex' ? 'Codex' : 'Claude Code', installed: true, connected: true, path: '' })), codexPath: null, loadMcp: false, sidebar: { projects: {}, sessions: {}, sections: [] } };
+      if (command === 'reorder_provider_connections') {
+        await new Promise(resolve => { window.__finishReorder = resolve; });
+        connectionOrder = { [args.agent]: args.ids };
+        return;
+      }
+      if (command === 'bootstrap') return { connectionOrder, projects, sessions: active ? [{ id: 'fixture-chat', projectId: 'p', title: chatEffects?'检查外观设置':'设计回归样例', agent: 'codex', model: 'test-model', connectionId: profile.id, status: chatEffects ? 'running' : 'idle', nativeId: chatEffects?'stream-test':null, turnId: chatEffects?'example':null, updatedAt: 1 }] : [], profiles: [profile, ...connections], runningConnections: providerLayout ? { claude: ['deepseek'] } : {}, officialAgents: [], agents: ['codex','claude'].map(id => ({ id, name: id === 'codex' ? 'Codex' : 'Claude Code', installed: true, connected: true, path: '' })), codexPath: null, loadMcp: false, sidebar: { projects: {}, sessions: {}, sections: [] } };
+      if (command === 'send_chat_message') return { id: args.sessionId, projectId: 'p', title: '设计回归样例', agent: 'codex', model: 'test-model', connectionId: profile.id, status: 'running', nativeId: 'demo', turnId: 'r1' };
+      if (command === 'get_magpie_status') return { state: 'reachable' };
+      if (command === 'get_provider_profile') {
+        const selected = connections.find(p => p.id === args.id);
+        return { ...selected, baseUrl: 'https://' + selected.endpointHost, protocol: 'anthropic', plan: 'anthropic', models: selected.models ?? [selected.model] };
+      }
       if (command === 'get_model_source') return source;
       if (command === 'get_linkage_state') return { configuration: null, worker: null, messages: [], active: false };
       if (command === 'list_models') return { data: models, source };
@@ -176,6 +195,121 @@ async function verifyProjectEntries(browser) {
   assert.deepEqual(entries[0], { width: 16, height: 16, stroke: 1.65, rowHeight: 32, iconLeft: 14, labelLeft: 38 });
   assert.deepEqual(entries[1], entries[0], 'empty and populated project rows share the same folder and alignment');
 }
+async function verifyProviderDesign(browser) {
+  const context = await browser.newContext({ viewport: { width: 1390, height: 868 } });
+  await context.addInitScript(fixture, { theme: 'dark', active: false, providerLayout: true });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(10000);
+  try {
+    await page.goto(baseUrl);
+    const button = name => page.getByRole('button', { name, exact: true });
+    const row = id => page.locator('[data-connection-id="' + id + '"]');
+    const search = page.getByRole('textbox', { name: '搜索模型连接' });
+    const shot = name => page.screenshot({ path: dir + '/providers-' + name + '.png', animations: 'disabled' });
+    await button('设置').click();
+    await button('模型供应商').click();
+    await row('magpie:claude').locator('[data-state=reachable]').waitFor();
+    assert.equal(await page.locator('.provider-sort-row').count(), 5);
+    assert.equal(await row('deepseek').locator('.provider-status').innerText(), '任务使用中');
+    await verifySearchField(search, 30);
+    await search.blur();
+    await page.mouse.move(1, 1);
+    await shot('list');
+    await search.fill('SEVNX.COM');
+    assert.equal(await page.locator('.provider-sort-row').count(), 1);
+    assert.equal(await page.locator('.provider-default-marker').count(), 0);
+    assert.equal(await row('sevnx').locator('.provider-drag-handle').isDisabled(), true);
+    await search.press('Escape');
+    await row('sevnx').locator('.provider-drag-handle').waitFor();
+    assert.equal(await search.inputValue(), '');
+    const handle = row('sevnx').locator('.provider-drag-handle');
+    const from = await handle.boundingBox(), to = await row('glm').boundingBox();
+    await page.mouse.move(from.x + 10, from.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 10, to.y + 10, { steps: 5 });
+    assert.equal(await page.locator('.drop-before').getAttribute('data-connection-id'), 'glm');
+    await page.mouse.up();
+    await page.waitForFunction(() => window.__calls.some(([cmd]) => cmd === 'reorder_provider_connections'));
+    const reordered = await page.evaluate(() => window.__calls.find(([cmd]) => cmd === 'reorder_provider_connections')[1].ids);
+    assert.deepEqual(reordered.slice(0, 3), ['magpie:claude', 'sevnx', 'glm']);
+    const finishMove = async position => {
+      await page.waitForFunction(() => document.querySelector('[data-connection-id="sevnx"] .provider-drag-handle').disabled);
+      await page.evaluate(() => window.__finishReorder());
+      await page.waitForFunction(index => {
+        const row = document.querySelectorAll('.provider-sort-row')[index];
+        return row?.dataset.connectionId === 'sevnx' && !row.querySelector('.provider-drag-handle').disabled;
+      }, position);
+    };
+    await finishMove(1);
+    await handle.focus();
+    for (const [key, index] of [['Alt+ArrowDown', 2], ['Alt+ArrowUp', 1]]) {
+      await page.keyboard.press(key);
+      await finishMove(index);
+      assert(await handle.evaluate(el => document.activeElement === el), 'keyboard focus follows the saved row');
+    }
+    await row('sevnx').locator('[aria-haspopup=menu]').click();
+    await page.getByRole('menuitem', { name: '测试连接' }).waitFor();
+    await page.keyboard.press('Escape');
+    await row('sevnx').locator('.provider-model-cell').click();
+    await page.locator('.provider-editor').waitFor();
+    await page.mouse.move(1, 1);
+    await shot('edit');
+    const field = page.getByRole('textbox', { name: '新增模型 ID' });
+    const entry = await field.boundingBox(), fetch = await button('获取列表').boundingBox();
+    assert.equal(entry.y, fetch.y);
+    assert.equal(entry.height, fetch.height);
+    await field.fill('example-model');
+    await field.press('Enter');
+    await button('默认模型 example-model').click();
+    assert.equal(await button('默认模型 example-model').getAttribute('aria-pressed'), 'true');
+    await page.setViewportSize({ width: 780, height: 690 });
+    const fields = await page.locator('.provider-config-fields').boundingBox();
+    assert((await page.locator('.provider-model-manager').boundingBox()).y > fields.y + fields.height);
+    await button('所有连接').click();
+    await button('批量管理').click();
+    await row('glm').locator('.saved-provider').click();
+    assert.equal(await page.locator('.provider-row-select:checked').count(), 1);
+    assert.equal(await row('deepseek').locator('input').isDisabled(), true);
+    await button('删除所选 (1)').click();
+    await page.getByRole('group', { name: '确认删除连接' }).waitFor();
+    await button('取消').click();
+    await button('完成').click();
+    assert(await page.locator('.settings-providers').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await shot('narrow');
+    assert.equal(await page.evaluate(() => window.__calls.some(([cmd]) => ['delete_provider_profiles', 'test_provider_connection', 'open_magpie', 'reveal_provider_api_key'].includes(cmd))), false);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+async function verifyComposerSendCaret(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.addInitScript(fixture, { theme: 'dark', active: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  try {
+    await page.goto(baseUrl);
+    const input = page.locator('.workspace textarea[aria-label="消息"]');
+    const caret = page.locator('.workspace .cp-smooth-caret');
+    await page.locator('.workspace .composer[data-cp-glass=lens]').waitFor();
+    // A short draft keeps the textarea height unchanged, so resize cannot refresh the caret.
+    await input.fill('你好');
+    await caret.waitFor({ state: 'attached' });
+    await input.press('Enter');
+    await page.waitForFunction(() => window.__calls.some(([cmd]) => cmd === 'send_chat_message'));
+    await caret.waitFor({ state: 'detached' });
+    assert.deepEqual(await input.evaluate(el => ({
+      focused: document.activeElement === el, placeholder: el.matches(':placeholder-shown'),
+      start: el.selectionStart, end: el.selectionEnd, native: getComputedStyle(el).caretColor === getComputedStyle(el).color,
+    })), { focused: true, placeholder: true, start: 0, end: 0, native: true });
+    await input.fill('再');
+    await caret.waitFor({ state: 'attached' });
+  } finally {
+    await context.close();
+  }
+}
 async function verifyAppearanceEffects(browser) {
   const context = await browser.newContext({viewport:{width:1320,height:800}});
   await context.addInitScript(fixture,{theme:'dark',active:true,chatEffects:true});
@@ -193,33 +327,22 @@ async function verifyAppearanceEffects(browser) {
     assert.match(await keyword.evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
     assert.notEqual(await keyword.evaluate(el=>getComputedStyle(el).textShadow),'none');
     await pane.evaluate(el=>{el.scrollTop=el.scrollHeight;});
-    await cursor.waitFor({state:'visible'});
-    const follows=()=>cursor.evaluate(el=>{
-      const last=el.parentElement.querySelector('strong').getBoundingClientRect();
-      const caret=el.getBoundingClientRect();
-      return Math.abs(last.right-caret.left)<5 && Math.abs(last.bottom-caret.bottom)<6;
-    });
-    assert.ok(await follows(),'cursor follows the final Markdown token');
+    await pane.getByText('正在整理检查结果', { exact:true }).waitFor();
+    assert.equal(await cursor.count(),0,'legacy preferences must not restore the removed cursor');
     await page.screenshot({path:dir+'/chat-effects.png'});
-    const origin=await cursor.evaluate(el=>el.style.transform);
     await page.evaluate(()=>window.__emit('agent-event',{method:'item/agentMessage/delta',
       params:{threadId:'stream-test',appSessionId:'fixture-chat',turnId:'example',itemId:'resp',delta:'，准备汇总。'}}));
-    await page.waitForFunction(before=>{
-      const c=document.querySelector('.chat-scroll .reply-cursor');
-      return c && !c.hidden && c.style.transform!==before && c.parentElement.textContent.includes('准备汇总');
-    },origin);
-    await pane.evaluate(el=>{el.scrollTop=0;});
-    await cursor.waitFor({state:'hidden'});
-    await pane.evaluate(el=>{el.scrollTop=el.scrollHeight;});
-    await cursor.waitFor({state:'visible'});
+    await pane.getByText('准备汇总').waitFor();
+    assert.equal(await cursor.count(),0);
+    const ring=page.locator('.session-ring[data-phase=running]').first();
     await page.emulateMedia({reducedMotion:'reduce'});
-    await cursor.waitFor({state:'hidden'});
-    await page.locator('.session-ring[data-phase=running]').first().waitFor({state:'hidden'});
+    await ring.waitFor({state:'hidden'});
     await page.emulateMedia({reducedMotion:'no-preference'});
-    await cursor.waitFor({state:'visible'});
+    await ring.waitFor({state:'visible'});
     await page.evaluate(()=>window.__emit('agent-event',{method:'item/completed',
       params:{threadId:'stream-test',appSessionId:'fixture-chat',turnId:'example',item:{type:'agentMessage',id:'resp',text:'检查完成。',status:'completed'}}}));
-    await cursor.waitFor({state:'detached'});
+    await pane.getByText('检查完成。').waitFor();
+    assert.equal(await cursor.count(),0);
     assert.deepEqual(errors,[]);
   } catch (error) {
     await page.screenshot({path:dir+'/chat-effects-failure.png'});
@@ -261,6 +384,8 @@ async function verifyRestoredStartup(browser) {
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
+    await verifyProviderDesign(browser);
+    await verifyComposerSendCaret(browser);
     await verifyAppearanceEffects(browser);
     await verifyRestoredStartup(browser);
     await verifyProjectEntries(browser);
@@ -316,7 +441,8 @@ async function verifyRestoredStartup(browser) {
           if (repeat === 0 && !draft) {
             await verifySearchField(page.getByRole('textbox', { name: '搜索设置' }), 32);
             await page.getByRole('button', { name: '模型供应商', exact: true }).click();
-            await verifySearchField(page.getByRole('textbox', { name: '搜索模型连接' }), 36);
+            await page.locator('#providers-codex-tab').click();
+            await verifySearchField(page.getByRole('textbox', { name: '搜索模型连接' }), 30);
             if (!active) await page.screenshot({ path: dir + '/suppliers-' + theme + '.png', animations: 'disabled' });
           }
           await page.getByRole('button', { name: '外观', exact: true }).click();

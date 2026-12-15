@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, KeyRound, LoaderCircle } from 'lucide-react';
 
 // A saved key is represented by a placeholder until it is explicitly revealed.
-export function CredentialInput({ saved, value, onChange, id, disabled, revision = 0, loadSavedKey }: {
+export function CredentialInput({ saved, value, onChange, id, disabled, revision = 0, loadSavedKey, placeholder }: {
   saved: boolean; value: string; onChange: (value: string) => void; id: string;
-  disabled?: boolean; revision?: number; loadSavedKey?: () => Promise<string>;
+  disabled?: boolean; revision?: number; loadSavedKey?: () => Promise<string>; placeholder?: string;
 }) {
   const [draftVisible, setDraftVisible] = useState(false);
   const [reveal, setReveal] = useState<{ phase: 'loading' | 'error' } | { phase: 'visible'; key: string } | null>(null);
@@ -45,7 +45,7 @@ export function CredentialInput({ saved, value, onChange, id, disabled, revision
         value={usingSaved && visible && reveal?.phase === 'visible' ? reveal.key : value}
         aria-label="API Key" aria-describedby={error ? `${id}-error` : undefined}
         title={saved ? '输入新 Key 并保存，留空保留原 Key' : undefined}
-        placeholder={usingSaved ? '•'.repeat(32) : 'API Key'} onChange={e => {
+        placeholder={placeholder ?? (usingSaved ? '•'.repeat(32) : 'API Key')} onChange={e => {
           if (usingSaved) {
             request.current = null;
             setReveal(null);

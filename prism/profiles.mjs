@@ -3,7 +3,7 @@
 import { createDefaultConfig, normalizeConfig, SPECTRUM } from './schema.mjs';
 import { normalizeThemeColors } from '../src/themeColors';
 
-const effects = { codeGradient: true, streamCursor: true, sessionRing: true };
+const effects = { codeGradient: true, sessionRing: true };
 export const builtInLooks = {
   classic: {},
   minimal: { liquidGlass: false, ambientGlow: false, ripple: 'off', bubbleStyle: 'classic', motionLevel: 'reduced' },

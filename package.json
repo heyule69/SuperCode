@@ -1,7 +1,7 @@
 {
   "name": "supercode",
   "private": true,
-  "version": "0.2.38",
+  "version": "0.2.39",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {

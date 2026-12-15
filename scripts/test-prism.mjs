@@ -30,6 +30,9 @@ try {
   await page.goto(url);
   await page.locator('.composer[data-cp-glass=lens]').waitFor();
   assert.equal(await page.locator('.cp-wp-media,.appearance-trigger,.workspace .composer-pet').count(),0);
+  await input.press('a');
+  await page.locator('.cp-input-fx.spark').first().waitFor({state:'attached'});
+  await input.fill('');
   await page.keyboard.press('Control+,');
   await page.getByText('外观', {exact:true}).first().click();
   await page.locator('.appearance-studio #codex-prism-dock-host[data-inline]').waitFor();
@@ -79,7 +82,14 @@ try {
   }));
   await page.setViewportSize({width:1306,height:793});
   await tab('motion');
-  for (const label of ['AI 回复光标','会话流光边框','光标拖尾','打字粒子']) await toggle(label);
+  const particles = dock.getByRole('switch',{name:'打字粒子',exact:true});
+  assert.equal(await dock.getByRole('switch',{name:'AI 回复光标'}).count(),0);
+  assert.equal(await particles.getAttribute('aria-checked'),'true');
+  await toggle('打字粒子');
+  assert.equal(await particles.getAttribute('aria-checked'),'false');
+  await click('重置对话动效');
+  assert.equal(await particles.getAttribute('aria-checked'),'true');
+  for (const label of ['会话流光边框','光标拖尾']) await toggle(label);
   await tab('appearance');
   await preview('settings-looks');
   await click('保存方案');
@@ -88,7 +98,7 @@ try {
   await click('专注');
   assert.equal(await page.locator('html').getAttribute('data-codex-prism-motion'),'off');
   await click('测试自定义');
-  assert.equal(await page.locator('html').getAttribute('data-codex-prism-stream-cursor'),'1');
+  assert.equal(await page.locator('html').getAttribute('data-codex-prism-session-ring'),'1');
   await click('管理方案');
   await click('导出方案 测试自定义');
   const saved = await dock.locator('.look-json').inputValue();

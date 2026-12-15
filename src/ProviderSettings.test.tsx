@@ -29,11 +29,12 @@ it('opens unreadable connections in the existing editor and explicitly saves the
   const settings:Config={id:broken.id,name:broken.name,agent:'claude',providerId:'custom',plan:'standard',protocol:'anthropic',baseUrl:'',model:'',models:[],hasCredential:false,credentialError:reason};
   mocks.call.mockImplementation(async(command:string,args:any)=>command==='get_provider_profile'?settings:command==='save_provider_profile'?{...broken,hasCredential:true,credentialError:undefined}:original(command,args));
   await act(async()=>root.render(<ProviderSettings profiles={[broken]} officialAgents={[]} order={{claude:[broken.id]}} updated={async()=>{}}/>));
-  expect(node.textContent).toContain('配置无法读取，请重新配置');
-  await act(async()=>button('编辑连接').click());
+  expect(savedCard('kimi').textContent).toContain('配置无法读取');
+  await act(async()=>savedCard('kimi').click());
   expect(node.querySelector('[role="alert"]')?.textContent).toContain(reason);
+  expect(button('测试').disabled).toBe(true);
   expect(node.querySelector<HTMLInputElement>('#provider-key')?.readOnly).toBe(false);
-  await inputValue('provider-url','https://fixture.example/v1');await inputValue('provider-default-model','fixture-model');await inputValue('provider-key','replacement-fixture-key');
+  await inputValue('provider-url','https://fixture.example/v1');await inputValue('provider-model-input','fixture-model');await inputValue('provider-key','replacement-fixture-key');
   await act(async()=>button('保存').click());
   expect(mocks.call).toHaveBeenCalledWith('save_provider_profile',expect.objectContaining({settings:expect.objectContaining({id:broken.id,apiKey:'replacement-fixture-key'})}));
   expect(node.querySelector('[role="alert"]')).toBeNull();
@@ -90,7 +91,7 @@ it('passes the active Agent to CC Switch import and switches its scope with the 
   const original=mocks.call.getMockImplementation()!;
   const path='C:\\Users\\全新用户\\.cc-switch\\cc-switch.db';
   mocks.call.mockImplementation(async(command:string,args:any)=>command==='scan_ccswitch'?{path,warnings:[],profiles:[{id:`${args.agent}:own`,agent:args.agent,name:`${args.agent} 专用配置`,current:true}]}:original(command,args));
-  await render();await act(async()=>tab('codex').click());await act(async()=>button('连接工具').click());await act(async()=>button('CC Switch 导入').click());
+  await render();await act(async()=>tab('codex').click());await act(async()=>button('连接工具').click());await act(async()=>button('从 CC Switch 导入').click());
   await act(async()=>{await vi.dynamicImportSettled();});
   expect(mocks.call).toHaveBeenCalledWith('scan_ccswitch',{path:null,agent:'codex'});
   expect(node.querySelector('.provider-picker-heading h3')?.textContent).toBe('CC Switch 导入 · Codex');
@@ -122,7 +123,7 @@ it('does not relabel a filtered first row as default, and preserves hidden route
 it('hides an unavailable official account, retains API connections, and supports retry',async()=>{
   accounts=Promise.resolve([{agent:'codex',loggedIn:false,error:'账号检查失败'},{agent:'claude',loggedIn:false}]);
   await render();expect(tab('codex').textContent).toBe('Codex');expect(node.querySelectorAll('.provider-sort-row')).toHaveLength(2);expect(node.querySelector('[role="alert"]')?.textContent).toContain('账号检查失败');
-  accounts=Promise.resolve([{agent:'codex',loggedIn:true},{agent:'claude',loggedIn:false}]);await act(async()=>button('连接工具').click());await act(async()=>button('刷新连接').click());
+  accounts=Promise.resolve([{agent:'codex',loggedIn:true},{agent:'claude',loggedIn:false}]);await act(async()=>button('连接工具').click());await act(async()=>button('刷新官方登录状态').click());
   expect(mocks.call).toHaveBeenCalledWith('list_provider_accounts',{force:true});expect(tab('codex').textContent).toContain('1');
 });
 it('keeps official login setup inside Add without listing an unconfigured connection',async()=>{
@@ -173,7 +174,7 @@ it.each([
   await render();await act(async()=>tab('codex').click());await act(async()=>button('添加连接').click());
   await act(async()=>providerCard(name).click());
   expect(node.querySelector<HTMLInputElement>('#provider-url')!.value).toBe(url);
-  expect(node.querySelector<HTMLInputElement>('#provider-default-model')!.value).toBe(model);
+  expect(defaultModel()).toBe(model);
   expect(node.querySelector('#provider-protocol')?.textContent).toBe('OpenAI Responses');
   expect(node.querySelector('.provider-engine-note')?.textContent).toContain('Codex');
   await act(async()=>node.querySelector<HTMLButtonElement>('#provider-plan')!.click());
@@ -186,11 +187,11 @@ it('separates subscription and pay-as-you-go Codex endpoints when changing plans
   await render();await act(async()=>tab('codex').click());await act(async()=>button('添加连接').click());
   await act(async()=>providerCard('火山方舟 / 豆包').click());
   expect(node.querySelector<HTMLInputElement>('#provider-url')!.value).toBe('https://ark.cn-beijing.volces.com/api/coding/v3');
-  expect(node.querySelector<HTMLInputElement>('#provider-default-model')!.value).toBe('ark-code-latest');
+  expect(defaultModel()).toBe('ark-code-latest');
   await act(async()=>{const input=node.querySelector<HTMLInputElement>('#provider-key')!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'subscription-key');input.dispatchEvent(new Event('input',{bubbles:true}));});
   await selectValue('provider-plan', 'standard-responses');
   expect(node.querySelector<HTMLInputElement>('#provider-url')!.value).toBe('https://ark.cn-beijing.volces.com/api/v3');
-  expect(node.querySelector<HTMLInputElement>('#provider-default-model')!.value).toBe('');
+  expect(defaultModel()).toBe('');
   expect(node.querySelector<HTMLInputElement>('#provider-key')!.value).toBe('');
   expect(node.querySelector('.provider-plan-help')?.textContent).toContain('按量 API Key');
 });
@@ -207,25 +208,36 @@ it('does not authorize managed accounts from a different logged-in native accoun
   expect(tab('codex').textContent).toContain('1');await act(async()=>tab('codex').click());expect(node.querySelector('.saved-provider-list')?.textContent).not.toContain('工作账号');
 });
 const config = (id: string): Config => ({ id, agent:'claude',name:id === 'kimi' ? 'Kimi' : 'GLM',providerId:'custom',plan:'anthropic',protocol:'anthropic',baseUrl:'https://example.com',model:'test-model',models:['test-model'],hasCredential:true });
-const doubleClick = (element: HTMLButtonElement) => element.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
 const savedCard = (id: string) => node.querySelector<HTMLButtonElement>(`[data-connection-id="${id}"] .saved-provider`)!;
-it('shows details on single click and opens the same editor on double click or Edit', async () => {
+const more = (id: string) => node.querySelector<HTMLButtonElement>(`[data-connection-id="${id}"] [aria-label="更多连接操作"]`)!;
+const defaultModel = () => node.querySelector('.provider-model-row [aria-pressed=true] [title]')?.textContent ?? node.querySelector<HTMLInputElement>('#provider-model-input')?.value;
+it('opens the editor in one click and returns to the filtered full-width list', async () => {
   const original = mocks.call.getMockImplementation()!;
   mocks.call.mockImplementation(async (command, args) => command === 'get_provider_profile' ? config(args.id) : original(command, args));
   await render();
+  expect(node.querySelector('.provider-count')?.textContent).toBe('2');
+  expect(savedCard('glm').querySelector('.provider-model-cell')?.textContent).toBe('glm-5.3');
+  expect(savedCard('glm').querySelector('.provider-status')?.textContent).toBe('密钥已保存');
+  await act(async () => {
+    const search = node.querySelector<HTMLInputElement>('[aria-label="搜索模型连接"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'glm-5.3');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   await act(async () => savedCard('glm').click());
-  expect(node.querySelector('.provider-inspector h3')?.textContent).toBe('GLM');
-  expect(node.querySelector('#provider-name')).toBeNull();
-  expect(mocks.call).not.toHaveBeenCalledWith('get_provider_profile', expect.anything());
-  await act(async () => doubleClick(savedCard('glm')));
   expect(node.querySelector<HTMLInputElement>('#provider-name')?.value).toBe('GLM');
+  expect(node.querySelector('.provider-editor-title h3')?.textContent).toBe('GLM');
+  expect(mocks.call.mock.calls.filter(([command]) => command === 'get_provider_profile')).toEqual([['get_provider_profile', { id: 'glm' }]]);
   await act(async () => button('所有连接').click());
-  expect(savedCard('glm').getAttribute('aria-pressed')).toBe('true');
-  await act(async () => button('编辑连接').click());
-  expect(mocks.call.mock.calls.filter(([command]) => command === 'get_provider_profile')).toEqual([
-    ['get_provider_profile', { id: 'glm' }],
-    ['get_provider_profile', { id: 'glm' }],
-  ]);
+  expect(savedCard('glm')).not.toBeNull();
+  expect(savedCard('kimi')).toBeNull();
+  expect(node.querySelector('.provider-inspector')).toBeNull();
+});
+it('promotes the chosen row without dropping hidden routes or changing the API configuration', async () => {
+  await render();
+  await act(async () => more('glm').click());
+  await act(async () => button('设为新聊天默认').click());
+  expect(mocks.call).toHaveBeenCalledWith('reorder_provider_connections', { agent: 'claude', ids: ['glm', 'kimi', '@local', '@official'] });
+  expect(mocks.call.mock.calls.some(([cmd]) => ['save_provider_profile', 'get_provider_profile'].includes(cmd))).toBe(false);
 });
 it('makes keyboard sorting available before entering batch management', async () => {
   await render();
@@ -248,12 +260,12 @@ it('reveals a saved key and saves changes made directly in the field', async () 
     return original(command, args);
   });
   await render();
-  await act(async () => button('编辑连接').click());
+  await act(async () => savedCard('kimi').click());
   const keyField = () => node.querySelector<HTMLInputElement>('#provider-key')!;
   const eye = (action: string) => node.querySelector<HTMLButtonElement>(`[aria-label="${action} API Key"]`)!;
   expect(keyField().type).toBe('password');
   expect(keyField().value).toBe('');
-  expect(keyField().placeholder).toBe('•'.repeat(32));
+  expect(keyField().placeholder).toContain('留空则保持不变');
   expect(button('更换')).toBeUndefined();
   expect(mocks.call).not.toHaveBeenCalledWith('reveal_provider_api_key', expect.anything());
   await act(async () => eye('显示').click());
@@ -267,6 +279,8 @@ it('reveals a saved key and saves changes made directly in the field', async () 
   await act(async () => eye('显示').click());
   await act(async () => button('保存').click());
   expect(mocks.call).toHaveBeenLastCalledWith('save_provider_profile', { settings: expect.objectContaining({ apiKey: null }), activate: false });
+  expect(keyField()).toBeNull();
+  await act(async () => savedCard('kimi').click());
   expect(keyField().value).toBe('');
   await inputValue('provider-key', 'typed-key');
   expect(keyField().type).toBe('password');
@@ -275,6 +289,7 @@ it('reveals a saved key and saves changes made directly in the field', async () 
   expect(mocks.call.mock.calls.filter(([command]) => command === 'reveal_provider_api_key')).toHaveLength(2);
   await act(async () => button('保存').click());
   expect(mocks.call).toHaveBeenLastCalledWith('save_provider_profile', { settings: expect.objectContaining({ apiKey: 'typed-key' }), activate: false });
+  await act(async () => savedCard('kimi').click());
   await act(async () => eye('显示').click());
   expect(keyField().value).toBe('typed-key');
   await inputValue('provider-key', 'edited-visible-key');
@@ -293,7 +308,7 @@ it('ignores a cancelled reveal response and permits retry after a read error', a
     return 'fixture-key';
   });
   await render();
-  await act(async () => button('编辑连接').click());
+  await act(async () => savedCard('kimi').click());
   const press = async (label: string) => act(async () => node.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());
   await press('显示 API Key');
   await press('取消读取 API Key');
@@ -314,20 +329,22 @@ it('keeps the test result beside the tested connection and allows retry and dism
     return new Promise(resolve => { finish = resolve; });
   });
   await render();
+  await act(async () => more('kimi').click());
   await act(async () => button('测试连接').click());
-  expect(button('测试连接').disabled).toBe(true);
-  expect(node.querySelector('.provider-inspector [role="status"]')?.textContent).toContain('正在测试连接');
+  expect(more('kimi').disabled).toBe(true);
+  expect(savedCard('kimi').querySelector('[role="status"]')?.textContent).toContain('正在测试连接');
   await act(async () => finish({ model: 'kimi-k3' }));
-  expect(node.querySelector('.provider-inspector .provider-test-result code')?.textContent).toBe('kimi-k3');
+  const result = savedCard('kimi').querySelector('[role="status"]');
+  expect(result?.textContent).toMatch(/连接正常 · \d+ ms/);
+  expect(result?.getAttribute('title')).toContain('kimi-k3');
   expect(node.querySelector('.settings-feedback')).toBeNull();
-  expect(button('测试连接').disabled).toBe(false);
-  await act(async () => savedCard('glm').click());
-  expect(node.querySelector('.provider-test-result')).toBeNull();
+  expect(more('kimi').disabled).toBe(false);
+  await act(async () => more('glm').click());
   await act(async () => button('测试连接').click());
-  expect(node.querySelector('.provider-inspector [role="alert"]')?.textContent).toContain('请检查 API Key');
-  expect(button('测试连接').disabled).toBe(false);
+  expect(node.querySelector('[data-connection-id="glm"] [role="alert"]')?.textContent).toContain('请检查 API Key');
+  expect(more('glm').disabled).toBe(false);
   await act(async () => node.querySelector<HTMLButtonElement>('[aria-label="关闭连接测试结果"]')!.click());
-  expect(node.querySelector('.provider-test-result')).toBeNull();
+  expect(node.querySelector('[role="alert"]')).toBeNull();
 });
 it('shows the editor test result after saving and clears it when the configuration changes', async () => {
   const original = mocks.call.getMockImplementation()!;
@@ -338,12 +355,17 @@ it('shows the editor test result after saving and clears it when the configurati
     return original(command, args);
   });
   await render();
-  await act(async () => button('编辑连接').click());
+  await act(async () => savedCard('kimi').click());
   await act(async () => button('测试').click());
   expect(mocks.call.mock.calls.map(([command]) => command).slice(-2)).toEqual(['save_provider_profile', 'test_provider_connection']);
   expect(node.querySelector('.provider-editor .provider-test-result code')?.textContent).toBe('kimi-k3');
   expect(node.querySelector('.settings-feedback')).toBeNull();
-  await inputValue('provider-default-model', 'changed-model');
+  await inputValue('provider-model-input', 'changed-model');
+  await act(async () => node.querySelector('.add-model-row')!.dispatchEvent(new Event('submit', { bubbles:true, cancelable:true })));
+  expect(defaultModel()).toBe('test-model');
+  await act(async () => node.querySelector<HTMLButtonElement>('[aria-label="默认模型 changed-model"]')!.click());
+  expect(defaultModel()).toBe('changed-model');
+  expect(node.querySelector<HTMLButtonElement>('[title="移除模型 changed-model"]')!.disabled).toBe(true);
   expect(node.querySelector('.provider-test-result')).toBeNull();
 });
 it('allows adding a new supplier and editing another connection during a task', async () => {
@@ -357,7 +379,7 @@ it('allows adding a new supplier and editing another connection during a task', 
   expect(node.querySelector<HTMLInputElement>('#provider-name')?.disabled).toBe(false);
   await act(async () => button('保存').click());
   expect(mocks.call).toHaveBeenCalledWith('save_provider_profile', { settings: expect.objectContaining({id:null,agent:'claude'}),activate:false });
-  await act(async () => button('所有连接').click()); await act(async () => doubleClick(savedCard('glm')));
+  await act(async () => savedCard('glm').click());
   expect(node.querySelector<HTMLInputElement>('#provider-key')?.disabled).toBe(false);
   await act(async () => button('保存为默认').click());
   expect(mocks.call).toHaveBeenCalledWith('save_provider_profile', { settings: expect.objectContaining({id:'glm'}),activate:true });
@@ -366,12 +388,12 @@ it('allows adding a new supplier and editing another connection during a task', 
 it('opens the used supplier read-only, and reacts when its task starts or finishes', async () => {
   const original = mocks.call.getMockImplementation()!;
   mocks.call.mockImplementation(async (command: string, args: any) => command === 'get_provider_profile' ? config(args.id) : original(command,args));
-  await render(); await act(async () => doubleClick(savedCard('kimi')));
+  await render(); await act(async () => savedCard('kimi').click());
   expect(button('保存').disabled).toBe(false);
   await render({claude:['kimi']});
   expect(node.querySelector('[role="status"]')?.textContent).toContain('任务完成或停止后可编辑');
-  for (const id of ['provider-name','provider-url','provider-key','provider-default-model']) expect(node.querySelector<HTMLInputElement>(`#${id}`)?.disabled).toBe(true);
-  for (const label of ['保存','保存为默认','删除','测试','获取模型']) expect(button(label).disabled).toBe(true);
+  for (const id of ['provider-name','provider-url','provider-key','provider-model-input']) expect(node.querySelector<HTMLInputElement>(`#${id}`)?.disabled).toBe(true);
+  for (const label of ['保存','保存为默认','删除','测试','获取列表']) expect(button(label).disabled).toBe(true);
   await act(async () => button('保存').click());
   expect(mocks.call).not.toHaveBeenCalledWith('save_provider_profile', expect.anything());
   await render({codex:['kimi']}); expect(button('保存').disabled).toBe(false);
@@ -405,7 +427,7 @@ it.each(['opencode', 'pi'].flatMap(agent => [false, true].map(hasCredential => (
   const original = mocks.call.getMockImplementation()!;
   mocks.call.mockImplementation(async (command: string, args: any) => command === 'get_provider_profile' ? settings : command === 'save_provider_profile' ? own : original(command, args));
   await act(async () => root.render(<ProviderSettings profiles={[own]} officialAgents={[]} initialAgent={agent} updated={async () => {}}/>));
-  await act(async () => doubleClick(savedCard('api')));
+  await act(async () => savedCard('api').click());
   expect(node.querySelector<HTMLSelectElement>('#provider-protocol')!.disabled).toBe(false);
   await selectValue('provider-protocol', 'gemini');
   await act(async () => button('保存').click());
@@ -416,12 +438,12 @@ it('fetches models from an unsaved draft without a default model and retains its
   const original = mocks.call.getMockImplementation()!;
   mocks.call.mockImplementation(async (command: string, args: any) => command === 'fetch_provider_models_for_settings' ? ['returned-model', 'second-model'] : command === 'save_provider_profile' ? { id: 'new', agent: 'opencode', hasCredential: true, current: false } : original(command, args));
   await render(); await act(async () => tab('opencode').click()); await act(async () => button('添加连接').click()); await act(async () => providerCard('自定义 / 兼容 API').click());
-  await inputValue('provider-name', '我的未保存连接'); await inputValue('provider-url', 'https://example.com/v1beta'); await inputValue('provider-key', 'draft-key'); await inputValue('provider-default-model', ''); await selectValue('provider-protocol', 'gemini');
-  expect(button('获取模型').disabled).toBe(false);
-  await act(async () => button('获取模型').click());
+  await inputValue('provider-name', '我的未保存连接'); await inputValue('provider-url', 'https://example.com/v1beta'); await inputValue('provider-key', 'draft-key'); await inputValue('provider-model-input', ''); await selectValue('provider-protocol', 'gemini');
+  expect(button('获取列表').disabled).toBe(false);
+  await act(async () => button('获取列表').click());
   expect(mocks.call).toHaveBeenCalledWith('fetch_provider_models_for_settings', { settings: expect.objectContaining({ id: null, name: '我的未保存连接', model: '', apiKey: 'draft-key', protocol: 'gemini', baseUrl: 'https://example.com/v1beta' }) });
   expect(mocks.call.mock.calls.some(([command]) => command === 'save_provider_profile')).toBe(false);
-  expect(node.querySelector<HTMLInputElement>('#provider-default-model')!.value).toBe('returned-model');
+  expect(defaultModel()).toBe('returned-model');
   expect(node.querySelector<HTMLInputElement>('#provider-name')!.value).toBe('我的未保存连接');
   expect(node.querySelector<HTMLInputElement>('#provider-key')!.value).toBe('draft-key');
   expect(node.querySelector('.provider-editor-heading .connection-state')!.textContent).toBe('新连接');
@@ -435,10 +457,10 @@ it('uses a saved key for unsaved protocol discovery without silently saving or r
   const own = { id: 'api', agent: 'pi', name: 'API', model: 'test-model', current: false, hasCredential: true };
   mocks.call.mockImplementation(async (command: string, args: any) => command === 'get_provider_profile' ? settings : command === 'fetch_provider_models_for_settings' ? ['another-model'] : original(command, args));
   await act(async () => root.render(<ProviderSettings profiles={[own]} officialAgents={[]} initialAgent="pi" updated={async () => {}}/>));
-  await act(async () => doubleClick(savedCard('api'))); await selectValue('provider-protocol', 'chat'); await act(async () => button('获取模型').click());
+  await act(async () => savedCard('api').click()); await selectValue('provider-protocol', 'chat'); await act(async () => button('获取列表').click());
   expect(mocks.call).toHaveBeenCalledWith('fetch_provider_models_for_settings', { settings: expect.objectContaining({ id: 'api', protocol: 'chat', apiKey: null, hasCredential: true }) });
   expect(mocks.call.mock.calls.some(([command]) => command === 'save_provider_profile')).toBe(false);
-  expect(node.querySelector<HTMLInputElement>('#provider-default-model')!.value).toBe('test-model');
+  expect(defaultModel()).toBe('test-model');
   expect(node.querySelector('.provider-model-list')!.textContent).toContain('another-model');
   expect(node.querySelector<HTMLInputElement>('#provider-key')!.value).toBe('');
 });
@@ -446,8 +468,8 @@ it('uses a saved key for unsaved protocol discovery without silently saving or r
 it('retains a draft on model-discovery failure without creating a connection', async () => {
   const original = mocks.call.getMockImplementation()!;
   mocks.call.mockImplementation(async (command: string, args: any) => command === 'fetch_provider_models_for_settings' ? Promise.reject(new Error('HTTP 404')) : original(command, args));
-  await render(); await act(async () => button('添加连接').click()); await act(async () => providerCard('自定义 / 兼容 API').click()); await inputValue('provider-url', 'https://example.com'); await inputValue('provider-key', 'draft-key'); await inputValue('provider-default-model', '');
-  await act(async () => button('获取模型').click());
+  await render(); await act(async () => button('添加连接').click()); await act(async () => providerCard('自定义 / 兼容 API').click()); await inputValue('provider-url', 'https://example.com'); await inputValue('provider-key', 'draft-key'); await inputValue('provider-model-input', '');
+  await act(async () => button('获取列表').click());
   expect(node.querySelector('[role="alert"]')!.textContent).toContain('HTTP 404');
   expect(node.querySelector<HTMLInputElement>('#provider-key')!.value).toBe('draft-key');
   expect(mocks.call.mock.calls.some(([command]) => command === 'save_provider_profile')).toBe(false);
@@ -498,7 +520,7 @@ it('keeps native official accounts out of deletion and opens account management 
   await render(); await act(async () => tab('codex').click());
   expect(button('批量管理')).toBeUndefined();
   expect(node.querySelector('[aria-label="更多连接操作"]')).toBeNull(); expect(node.querySelector('.provider-row-select')).toBeNull();
-  await act(async () => doubleClick(savedCard('@official'))); expect(mocks.call).toHaveBeenCalledWith('list_official_accounts', { agent: 'codex', force: false });
+  await act(async () => savedCard('@official').click()); expect(mocks.call).toHaveBeenCalledWith('list_official_accounts', { agent: 'codex', force: false });
   expect(mocks.call.mock.calls.some(([command]) => ['delete_provider_profiles', 'remove_official_account', 'logout_agent_account'].includes(command))).toBe(false);
 });
 
@@ -514,7 +536,7 @@ it.each(['opencode', 'pi'])('protects %s protocol changes only while that saved 
   const original = mocks.call.getMockImplementation()!;
   mocks.call.mockImplementation(async (command: string, args: any) => command === 'get_provider_profile' ? settings : original(command, args));
   const paint = async (runningConnections: Record<string, string[]>) => act(async () => root.render(<ProviderSettings profiles={[own]} officialAgents={[]} initialAgent={agent} runningConnections={runningConnections} updated={async () => {}}/>));
-  await paint({}); await act(async () => doubleClick(savedCard('api'))); await selectValue('provider-protocol', 'chat');
+  await paint({}); await act(async () => savedCard('api').click()); await selectValue('provider-protocol', 'chat');
   await paint({ [agent]: ['api'] }); expect(node.querySelector<HTMLSelectElement>('#provider-protocol')!.disabled).toBe(true);
   await paint({ [agent === 'pi' ? 'opencode' : 'pi']: ['api'] }); expect(node.querySelector<HTMLSelectElement>('#provider-protocol')!.disabled).toBe(false);
   expect(node.querySelector<HTMLButtonElement>('#provider-protocol')!.textContent).toContain('OpenAI Chat');

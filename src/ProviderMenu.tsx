@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Download, ExternalLink, Info, PanelTop, Plus, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Download, ExternalLink, Info, Link2, PanelTop, Plus, RefreshCw } from 'lucide-react';
 import { ProviderIcon } from './AgentIcon';
 import { call, desktop } from './api';
 import { magpieGatewayText, useMagpieGateway } from './useMagpieGateway';
@@ -33,7 +33,7 @@ export function ProviderMenu({ label, triggerContent, iconOnly, busy, children }
       popup.style.visibility = 'visible';
     }
     position();
-    menu.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+    (menu.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? menu.current)?.focus({ preventScroll: true });
     window.addEventListener('resize', position); document.addEventListener('scroll', position, true);
     const observer = new ResizeObserver(position); if (host) observer.observe(host); if (menu.current) observer.observe(menu.current);
     return () => { window.removeEventListener('resize', position); document.removeEventListener('scroll', position, true); observer.disconnect(); };
@@ -55,7 +55,7 @@ export function ProviderMenu({ label, triggerContent, iconOnly, busy, children }
   return <>
     <button type="button" ref={trigger} className={iconOnly ? 'icon-button' : 'quiet-button'} aria-label={label} aria-expanded={open} aria-haspopup="menu" aria-controls={open ? id : undefined} disabled={busy} onClick={() => setOpen(value => !value)}>{triggerContent}</button>
     {open ? createPortal(
-      <div id={id} ref={menu} className={`provider-popover${iconOnly ? ' provider-action-menu' : ''}`} role="menu" aria-label={label} style={{ visibility: 'hidden' }} onKeyDown={navigate}>
+      <div id={id} ref={menu} className={`provider-popover${iconOnly ? ' provider-action-menu' : ''}`} role="menu" tabIndex={-1} aria-label={label} style={{ visibility: 'hidden' }} onKeyDown={navigate}>
         {children(close)}
       </div>, document.body) : null}
   </>;
@@ -63,17 +63,33 @@ export function ProviderMenu({ label, triggerContent, iconOnly, busy, children }
 
 const downloadUrl = 'https://github.com/yetone/magpie-releases/releases/latest';
 type MagpieConnections = { total: number; missing: string[]; models: number };
-export function ProviderToolsMenu({ magpie, busy, checking, run, use, refresh, importConnections }: { magpie: MagpieConnections; busy: boolean; checking: boolean; run: (action: () => Promise<void>) => Promise<void>; use: () => Promise<void>; refresh: () => Promise<void>; importConnections: () => void }) {
-  return <ProviderMenu label="连接工具" triggerContent={<>连接工具<ChevronDown size={13}/></>} busy={busy}>
-    {close => <>
-      <button role="menuitem" disabled={!desktop || checking} onClick={() => { close(true); void run(refresh); }}><RefreshCw size={15}/>{checking ? '检查中…' : '刷新连接'}</button>
-      <button role="menuitem" onClick={() => { close(true); importConnections(); }}><Download size={15}/>CC Switch 导入</button>
-      <MagpieActions magpie={magpie} run={run} use={use} close={() => close(true)}/>
-    </>}
+type ToolProps = {
+  magpie: MagpieConnections; busy: boolean; checking: boolean;
+  run: (action: () => Promise<void>) => Promise<unknown>; use: () => Promise<void>;
+  refresh: () => Promise<void>; importConnections: () => void;
+};
+export function ProviderToolsMenu(props: ToolProps) {
+  return <ProviderMenu label="连接工具" triggerContent={<>连接工具<ChevronDown size={13}/></>} busy={props.busy}>
+    {close => <ToolItems {...props} close={() => close(true)}/>}
   </ProviderMenu>;
 }
 
-function MagpieActions({ magpie, run, use, close }: { magpie: MagpieConnections; run: (action: () => Promise<void>) => Promise<void>; use: () => Promise<void>; close: () => void }) {
+function ToolItems({ magpie, checking, run, use, refresh, importConnections, close }: ToolProps & { close: () => void }) {
+  const [showMagpie, setShowMagpie] = useState(false);
+  const first = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { first.current?.focus({ preventScroll: true }); }, [showMagpie]);
+  return showMagpie ? <>
+    <button ref={first} role="menuitem" onClick={() => setShowMagpie(false)}><ArrowLeft size={14}/>连接工具</button>
+    <MagpieActions magpie={magpie} run={run} use={use} close={close}/>
+  </> : <>
+    <button ref={first} role="menuitem" onClick={() => setShowMagpie(true)}><Link2 size={14}/>{magpie.missing.length === magpie.total ? '为所有工具接入 Magpie' : '管理 Magpie 连接'}</button>
+    <button role="menuitem" onClick={() => { close(); importConnections(); }}><Download size={14}/>从 CC Switch 导入</button>
+    <hr/>
+    <button role="menuitem" disabled={!desktop || checking} onClick={() => { close(); void run(refresh); }}><RefreshCw size={14}/>{checking ? '检查中…' : '刷新官方登录状态'}</button>
+  </>;
+}
+
+function MagpieActions({ magpie, run, use, close }: { magpie: MagpieConnections; run: (action: () => Promise<void>) => Promise<unknown>; use: () => Promise<void>; close: () => void }) {
   const { total, missing, models } = magpie;
   const configured = total - missing.length;
   const added = configured > 0;

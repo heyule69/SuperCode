@@ -31,6 +31,11 @@ export const ComposerTextarea = forwardRef<HTMLTextAreaElement, ComponentProps<'
   useLayoutEffect(() => { if (autoFocus) element.current?.focus({ preventScroll: true }); }, [autoFocus]);
   useLayoutEffect(() => { resize(element.current, minHeight); }, [props.value, props.rows, minHeight]);
   useLayoutEffect(() => {
+    // React can clear or replace the draft without firing input or selectionchange.
+    const textarea = element.current;
+    if (textarea && textarea === document.activeElement) textarea.dispatchEvent(new Event('supercode:composer-value'));
+  }, [props.value]);
+  useLayoutEffect(() => {
     const textarea = element.current;
     if (!textarea) return;
     // A pane resize changes wrapping without changing the draft.

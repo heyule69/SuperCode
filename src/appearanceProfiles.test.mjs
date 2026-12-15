@@ -2,10 +2,12 @@ import { expect, it } from 'vitest';
 import { captureLook, decodeLook, encodeLook, restoreLook, defaultLook } from '../prism/profiles.mjs';
 import { normalizeConfig, createDefaultConfig, SPECTRUM } from '../prism/schema.mjs';
 
-it('leaves decorative effects off by default and normalizes their ranges', () => {
+it('enables typing particles by default and normalizes the remaining effects', () => {
   const cfg = normalizeConfig({});
   expect(cfg).toMatchObject({liquidGlass:true,wallpaper:{enabled:false},codeGradient:false,codeGlow:false,
-    streamCursor:false,sessionRing:false,caretTrail:false,typingParticles:false});
+    sessionRing:false,caretTrail:false,typingParticles:true});
+  expect(createDefaultConfig().typingParticles).toBe(true);
+  expect(defaultLook('classic',{}).settings.typingParticles).toBe(true);
   expect(normalizeConfig({glowStrength:-1,gradientStrength:123,sessionRing:1,hiddenTabs:['code','other']}))
     .toMatchObject({glowStrength:0,gradientStrength:100,sessionRing:false,hiddenTabs:['code']});
   for(const key of ['classic','minimal','focus','aurora','neon']) {
@@ -14,6 +16,17 @@ it('leaves decorative effects off by default and normalizes their ranges', () =>
     expect(captureLook(config,host)).toEqual(look);
   }
   expect(defaultLook('aurora',{}).settings.wallpaper.file).toBe(SPECTRUM.file);
+});
+
+it('keeps saved particle preferences and drops the obsolete reply cursor from old looks', () => {
+  const previous = { ...createDefaultConfig(), streamCursor:true, typingParticles:false };
+  expect(normalizeConfig(previous)).not.toHaveProperty('streamCursor');
+  expect(normalizeConfig(previous).typingParticles).toBe(false);
+  const data = JSON.parse(encodeLook('旧方案',captureLook(previous,{})));
+  data.settings.streamCursor = true;
+  const { look } = decodeLook(JSON.stringify(data));
+  expect(restoreLook(look,createDefaultConfig()).config.typingParticles).toBe(false);
+  expect(encodeLook('旧方案',look)).not.toContain('streamCursor');
 });
 
 it('round-trips named appearance only and preserves current device settings and media', () => {

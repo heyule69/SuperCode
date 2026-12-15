@@ -34,6 +34,8 @@ pub struct Summary {
     pub models: Vec<String>,
     pub model_source: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub endpoint_host: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub credential_error: Option<String>,
 }
 impl Profile {
@@ -94,6 +96,11 @@ impl Profile {
                 .into(),
             plan: self.config["plan"].as_str().map(str::to_owned),
             source: self.config["source"].as_str().unwrap_or("ccswitch").into(),
+            // Only the host belongs in the list. Paths, user info and queries may carry credentials.
+            endpoint_host: crate::providers::configured_base_url(&self.config)
+                .and_then(|base| reqwest::Url::parse(&base).ok())
+                .filter(|url| matches!(url.scheme(), "http" | "https"))
+                .and_then(|url| url.host_str().map(str::to_owned)),
             models: crate::providers::model_ids(&self.config),
             model_source: crate::providers::model_source(
                 &self.config,
@@ -719,6 +726,21 @@ pub fn codex_overrides(config: &Value) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn connection_list_only_includes_the_endpoint_host() {
+        for config in [
+            json!({"baseUrl":"https://user:secret@api.example.org:8443/private-path?token=secret"}),
+            json!({"env":{"ANTHROPIC_BASE_URL":"https://api.example.org/private-path"}}),
+            json!({"config":"model_provider='custom'\n[model_providers.custom]\nbase_url='https://api.example.org/private-path'"}),
+        ] {
+            let profile = Profile { id: "fixture".into(), agent: "claude".into(), name: "Example".into(), config };
+            let summary = serde_json::to_value(profile.summary(false)).unwrap();
+            assert_eq!(summary["endpointHost"], "api.example.org");
+            assert!(!summary.to_string().contains("secret"));
+            assert!(!summary.to_string().contains("private-path"));
+        }
+    }
+
     #[test]
     fn imported_gemini_api_profiles_keep_only_model_route_and_credentials() {
         let profile = sanitize_provider("gemini", "x", json!({"model":"gemini-fixture","models":["gemini-second"],"env":{"GEMINI_API_KEY":"fixture-key","GOOGLE_GEMINI_BASE_URL":"https://gateway.example/v1beta/","OTHER_SECRET":"do-not-import"},"mcpServers":{"unsafe":{}},"hooks":{"unsafe":"execute"},"approvalMode":"yolo"})).unwrap();

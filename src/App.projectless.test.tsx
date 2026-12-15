@@ -441,6 +441,7 @@ async function useManagedMagpie(wait?: Promise<void>) {
   await act(async()=>[...container.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='模型供应商')!.click());
   await act(async()=>{await vi.dynamicImportSettled()});
   await act(async()=>container.querySelector<HTMLButtonElement>('button[aria-label="连接工具"]')!.click());
+  await act(async()=>document.querySelector<HTMLButtonElement>('[role="menu"][aria-label="连接工具"] button')!.click());
   await act(async()=>[...document.querySelectorAll<HTMLButtonElement>('[role="menu"][aria-label="连接工具"] button')].find(b=>b.querySelector('strong')?.textContent==='使用 Magpie')!.click());
   await act(async()=>container.querySelector<HTMLButtonElement>('button[aria-label="聊天"]')!.click());
 }
@@ -496,8 +497,7 @@ it('removing Magpie restores the remaining draft connection without losing its t
   });
   await act(async()=>container.querySelector<HTMLButtonElement>('button[aria-label="设置"]')!.click());
   await act(async()=>[...container.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent==='模型供应商')!.click());
-  await act(async()=>container.querySelector<HTMLButtonElement>('[data-connection-id="magpie:claude"] .saved-provider')!.click());
-  await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="更多连接操作"]')!.click());
+  await act(async()=>container.querySelector<HTMLButtonElement>('[data-connection-id="magpie:claude"] [aria-label="更多连接操作"]')!.click());
   await act(async()=>document.querySelector<HTMLButtonElement>('[aria-label="移除 Magpie"]')!.click());
   await act(async()=>container.querySelector<HTMLButtonElement>('button[aria-label="聊天"]')!.click());
   expect(container.querySelector('.model-chip-name')?.textContent).toBe('test-model');
@@ -796,12 +796,12 @@ it.each(['waiting','live-child'])('only locks the supplier used by a background 
   const used = container.querySelector<HTMLButtonElement>('[data-connection-id="running-profile"] .saved-provider')!;
   expect(used.textContent).toContain('任务使用中');
   expect(container.querySelector('[data-connection-id="api:claude"]')?.textContent).not.toContain('任务使用中');
-  await act(async () => used.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  await act(async () => used.click());
   expect(container.querySelector<HTMLInputElement>('#provider-key')?.disabled).toBe(true);
   data.sessions[1].status = 'idle'; data.sessions[1].turnId = null;
   data.runningConnections = {};
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="连接工具"]')!.click());
-  await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === '刷新连接')!.click());
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === '刷新官方登录状态')!.click());
   expect(container.querySelector<HTMLInputElement>('#provider-key')?.disabled).toBe(false);
   expect(data.sessions[0].connectionId).toBe('api:claude');
   expect(call).not.toHaveBeenCalledWith('switch_session_model', expect.anything());
@@ -1897,7 +1897,7 @@ it('keeps local help usable without a supplier and permits retrying the draft af
   for(let i=0;i<30&&!container.querySelector('#providers-claude-tab');i++) await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20));});
   data.profiles = [{id:'api:claude',agent:'claude',name:'Test API',model:'test-model',hasCredential:true,current:true}]; providerMissing = false;
   await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="连接工具"]')!.click());
-  await act(async()=>{[...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(b=>b.textContent==='刷新连接')!.click();await new Promise(resolve=>setTimeout(resolve,30));});
+  await act(async()=>{[...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(b=>b.textContent==='刷新官方登录状态')!.click();await new Promise(resolve=>setTimeout(resolve,30));});
   await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="聊天"]')!.click());
   await send();
   expect(call).toHaveBeenCalledWith('create_session',expect.objectContaining({connectionId:'api:claude'}));

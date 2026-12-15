@@ -171,7 +171,6 @@ function applyAll(refreshDock = true) {
     'code-gradient': config.codeGradient && config.gradientStrength ? '1' : null,
     'code-glow': config.codeGlow && config.glowStrength ? '1' : null,
     'session-ring': config.sessionRing && moving() ? '1' : null,
-    'stream-cursor': config.streamCursor && moving() ? '1' : null,
     enabled: +on, palette: config.darkPalette, 'light-preset': config.lightPreset,
     theme: mode(), skin: palette(), accent: config.accent, motion: motion(),
     'perf-mode': config.performanceMode ? 'performance' : null,

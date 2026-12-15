@@ -4,7 +4,7 @@
 
 一个轻量、本地优先的多 Agent 编程桌面工作台。把 **Codex、Claude Code、OpenCode、Pi 和 Gemini CLI** 放进同一个界面，管理项目、模型连接与工具，用对话完成开发任务。
 
-当前版本 **0.2.38**，主要支持 **Windows**。桌面核心采用 Rust + Tauri 2，前端采用 React + TypeScript，聊天与配置保存在本机 SQLite 数据库中。
+当前版本 **0.2.39**，主要支持 **Windows**。桌面核心采用 Rust + Tauri 2，前端采用 React + TypeScript，聊天与配置保存在本机 SQLite 数据库中。
 
 [下载 Windows 安装包](https://github.com/heyule69/SuperCode/releases/latest) · [版本记录](https://github.com/heyule69/SuperCode/releases) · [反馈问题](https://github.com/heyule69/SuperCode/issues)
 
@@ -117,7 +117,7 @@ Google 账号可从「设置 → 模型供应商 → Gemini CLI → 添加 → G
 - 「设置 → 外观」默认使用纯色背景和玻璃界面。在「质感」里选择配色、强调色和气泡材质，拖动滑块可以预览折射与环境光。原生主题、自定义颜色、字体和字号在「更多」中。
 - 「质感 → 外观方案」内置经典、极简、专注、极光和霓虹。可保存当前外观，展开「管理方案」后重命名、删除，或通过 JSON 文件和文本导入导出。方案只引用本机图库中的媒体，导出时不包含图片和视频。配色新增 Tokyo Night、Dracula、Nord 和青瓷。
 - 「代码」可独立开启渐变语法高亮和代码微光，调整强度并实时预览。对话代码块、源文件预览和代码差异共用设置，差异的增删行底色保持不变。
-- 「动效 → 对话动效」可分别开启 AI 回复光标、会话流光边框、光标拖尾和打字粒子。运行时显示蓝紫流光，待确认时显示琥珀色，完成或失败时短暂显示绿色或红色。新动效默认关闭，在顺滑、灵动模式下可用。
+- 「动效 → 对话动效」中的打字粒子默认开启，光标拖尾和会话流光边框默认关闭。这些效果在顺滑、灵动模式下可用。会话流光边框在任务运行时显示蓝紫色，待确认时显示琥珀色，完成或失败时短暂显示绿色或红色。
 - 在「壁纸」中选择「极光流光」即可播放内置的 1080p 动态壁纸，点击「纯色」恢复纯色背景。图库包含八幅风景，支持收藏、最近使用和导入本地图片或视频。
 - 「动效」可以调整平滑光标、任务提示和节能选项。关闭动效或启用系统的减少动态效果后，视频暂停。任务预览只在本地播放，不会执行命令。
 - 「伙伴 → 像素伙伴」和「更多 → 外观抽屉」默认关闭。启用抽屉后，点击标题栏调节图标或按 `Alt + Shift + P` 打开，按 `Esc` 收起。抽屉和设置页共用同一份外观配置。
@@ -214,7 +214,7 @@ cargo install --locked --version 0.22.2 --root .supercode/tools cargo-audit
 
 ### 许可与对应源码
 
-SuperCode 0.2.38 整合版采用 [GNU GPL 第 3 版](LICENSE)（GPL-3.0-only），不提供担保。可下载[本版对应源码](https://github.com/heyule69/SuperCode/archive/refs/tags/v0.2.38.zip)。在 Git 检出目录按[构建说明](installer/README.md)生成 Windows 安装包。构建自己的版本无需项目发布私钥。
+SuperCode 0.2.39 整合版采用 [GNU GPL 第 3 版](LICENSE)（GPL-3.0-only），不提供担保。可下载[本版对应源码](https://github.com/heyule69/SuperCode/archive/refs/tags/v0.2.39.zip)。在 Git 检出目录按[构建说明](installer/README.md)生成 Windows 安装包。构建自己的版本无需项目发布私钥。
 
 2026-12-14，SuperCode 对 XiGuaOhh 的 Codex Prism 和 RMvdesi 的 Obsidian Prism 的界面组件进行了移植和修改。详见[变更与来源](prism/README.md)、[上游声明](prism/NOTICE)、[组件许可](prism/THIRD_PARTY_NOTICES.md)和[其他第三方许可](THIRD_PARTY_NOTICES.md)。
 

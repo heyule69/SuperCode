@@ -1,5 +1,6 @@
 // SuperCode, 2026-12-14. The host is a native textarea, so measure the
 // insertion point in a transient mirror without altering its selection or IME.
+// 2026-12-15. Sync the overlay when SuperCode updates the draft programmatically.
 function mountSmoothCaret() {
   let field, stem, frame, blink, composing = false, oldY;
   let previous, typed = false, lastBurst = -Infinity;
@@ -112,9 +113,10 @@ function mountSmoothCaret() {
   function schedule() {
     if (!disposed && !frame) frame = requestAnimationFrame(update);
   }
-  for (const name of ['selectionchange','focusin','focusout','input','compositionstart','compositionend','scroll']) {
+  for (const name of ['selectionchange','focusin','focusout','input','compositionstart','compositionend','scroll','supercode:composer-value']) {
     listen(doc,name,e => {
       if (e.target !== doc && !e.target.matches?.(editorSel)) return;
+      if (name === 'supercode:composer-value' && !e.target.value) { clear(); return; }
       if (name === 'compositionstart') { composing = true; clear(); return; }
       if (name === 'focusout') { composing = false; clear(); return; }
       if (name === 'compositionend') composing = false;
