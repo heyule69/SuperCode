@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sea" x1=".9" y1=".8" x2=".4" y2=".1">
+      <stop stop-color="#08152a"/><stop offset=".54" stop-color="#146375"/><stop offset="1" stop-color="#80dccd"/>
+    </linearGradient>
+    <linearGradient id="crest" x1=".6" y1="0" x2=".54" y2=".9">
+      <stop stop-color="#c7fff1"/><stop offset=".12" stop-color="#4ac5bd"/><stop offset=".56" stop-color="#086274"/><stop offset=".89" stop-color="#163352"/><stop offset="1" stop-color="#10233a"/>
+    </linearGradient>
+    <path id="swell" d="M-40 193Q500-36 786 368T1660 487V1150H-40Z"/>
+    <path id="surf" d="M-40 627C365 81 707 279 1070 629Q1354 914 1640 486V1160H-40Z"/>
+    <path id="foam" d="M-40 1040Q311 570 815 708T1640 361V1100H-40Z"/>
+  </defs>
+  <path fill="url(#sea)" d="M0 0h1600v1000H0z"/>
+  <g fill="url(#crest)" stroke="#d0fff5" stroke-opacity=".47" stroke-width="2">
+    <use href="#swell" y="-105" opacity=".46"/><use href="#swell" opacity=".78"/>
+    <use href="#surf" y="-64" opacity=".5"/><use href="#surf" opacity=".85"/>
+    <use href="#swell" y="332" opacity=".68"/>
+    <use href="#foam" y="-39" opacity=".44"/><use href="#foam"/>
+    <use href="#foam" y="140" opacity=".55"/>
+  </g>
+</svg>

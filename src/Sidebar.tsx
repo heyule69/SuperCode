@@ -14,6 +14,24 @@ type ProjectDialog = { [Kind in 'edit' | 'remove' | 'archiveProject']: { kind: K
 type Dialog = SessionDialog | ProjectDialog | { kind: 'section'; section?: SidebarSection; target?: Target } | { kind: 'archives' };
 interface MenuItem { id?: string; label: string; description?: string; icon?: LucideIcon; shortcut?: string; run?: () => void; items?: MenuItem[]; disabled?: boolean; checked?: boolean; danger?: boolean; divider?: boolean }
 const emptyActiveSessions: string[] = [];
+
+// A finished run flashes once. Mounting an existing idle chat or revisiting
+// an old error should not look like a fresh completion.
+function SessionRing({ status, active }: { status: string; active: boolean }) {
+  const ring = useRef<HTMLElement>(null);
+  const wasActive = useRef(false);
+  useLayoutEffect(() => {
+    const node = ring.current!;
+    const result = wasActive.current && !active && (status === 'idle' || status === 'completed' || status === 'failed');
+    if (result && document.documentElement.hasAttribute('data-codex-prism-session-ring')) {
+      node.dataset.finish = status === 'failed' ? 'error' : 'done';
+    } else delete node.dataset.finish;
+    wasActive.current = active;
+  }, [status, active]);
+  return <i className="session-ring" aria-hidden="true" ref={ring}
+    data-phase={status==='waiting'?'waiting':active?'running':undefined}
+    onAnimationEnd={event=>{ delete event.currentTarget.dataset.finish; }}/>;
+}
 export interface SidebarProps {
   projects: Project[]; sessions: Session[]; state: SidebarState; projectId: string; sessionId: string; ready: boolean; blocked: boolean;
   activeSessionIds?: string[];
@@ -253,6 +271,7 @@ export function Sidebar(props: SidebarProps) {
     const meta = state.sessions[session.id];
     const active = sessionBusy(session);
     return <div className={`sidebar-chat-row ${session.id === sessionId ? 'selected' : ''} ${meta?.unread && !active ? 'unread' : ''}`} key={session.id} onContextMenu={e => show(e, { kind: 'session', item: session })}>
+      <SessionRing status={session.status} active={active}/>
       <button className={`session-row ${session.id === sessionId ? 'selected' : ''}`} aria-current={session.id === sessionId ? 'page' : undefined} aria-haspopup="menu" onClick={() => void selectSession(session)} onKeyDown={event => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') show(event, { kind: 'session', item: session }); }} title={session.title}>
         <span className="session-title">{session.title}{standalone && session.projectId ? <small>{projects.find(p => p.id === session.projectId)?.name}</small> : null}</span>
         {session.status === 'waiting' ? <span className="session-input-badge">需要用户输入</span> : null}

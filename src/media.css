@@ -1,6 +1,5 @@
 @layer legacy, design;
 @layer legacy {
-@import './attachments.css';
 .chat-media-list{display:flex;flex-direction:column;gap:12px;margin:12px 0 18px;max-width:100%}
 .chat-media-card{display:block;width:min(100%,640px);overflow:hidden;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);margin:12px 0;isolation:isolate}
 .chat-media-image{width:min(100%,320px)}

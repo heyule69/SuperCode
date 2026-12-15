@@ -1,6 +1,7 @@
 import { createContext, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { desktop } from './api';
 import { MediaContext } from './Media';
+import { ReplyCursor } from './ReplyCursor';
 import { CopyButton } from './CopyButton';
 import { maskTranslation, restoreTranslation, translationParts } from './replyTranslation';
 import { translationQueue, type TranslationState } from './translationQueue';
@@ -72,6 +73,7 @@ export function ReplyText({ text, streaming = false, openFile, renderText }: { t
 
   return <div className="reply-text" ref={element}>
     {renderText ? renderText(displayed) : <Suspense fallback={<MarkdownLoading text={displayed}/>}><Markdown text={displayed} openFile={openFile} streaming={streaming && (!hasTranslation || original)} /></Suspense>}
+    {streaming && !renderText && <ReplyCursor/>}
     {enabled && parts.some(part => part.translate) ? <div className="reply-translation" aria-label="回复翻译">
       <span role="status">{original ? '原文' : failures.length ? '翻译暂不可用，已保留原文' : pending ? '正在译成中文…' : '中文译文'}</span>
       {hasTranslation ? <button type="button" className="text-button" aria-pressed={original} onClick={() => setOriginalScope(original ? null : scope)}>{original ? '显示中文' : '显示原文'}</button> : null}

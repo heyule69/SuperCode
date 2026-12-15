@@ -1,0 +1,55 @@
+/* Codex Prism · GPL-3.0-only. Limit the sweep to a single short pass. */
+.cp-task-flow {
+  position:absolute!important;top:0;left:0;z-index:16;display:block!important;
+  width:100%!important;height:100%!important;pointer-events:none!important;
+  fill:none;stroke:var(--cp-tint);stroke-linecap:round;stroke-width:1.9;opacity:0;
+  overflow:visible;user-select:none;
+  & rect:first-child {stroke-dasharray:115 885;stroke-width:3.5;opacity:.5;filter:blur(2px)}
+  & rect:nth-child(2) {stroke-dasharray:0 12 85 903;opacity:.48}
+  & rect:nth-child(3) {stroke-dasharray:0 51 49 900}
+  & rect:last-child {stroke-dasharray:0 88 13 899;stroke-width:2.3;stroke:color-mix(in srgb,var(--cp-tint) 30%,white)}
+  &[data-finish="true"] {stroke:#86d9b0}
+  &[data-finish="true"] rect:last-child {stroke:#bef9d6}
+}
+#codex-prism-task-island {
+  --signal:var(--cp-tint);
+  position:fixed;translate:-50% -50%;z-index:42;
+  display:flex;align-items:center;gap:9px;padding:0 12px 0 9px;height:32px;
+  background:linear-gradient(112deg,color-mix(in srgb,var(--signal) 12%,transparent),transparent 70%),
+    color-mix(in srgb,var(--cp-card) 97%,transparent);
+  color:var(--cp-ink);border:1px solid color-mix(in srgb,var(--signal) 34%,var(--cp-line));
+  box-shadow:inset 0 1px #ffffff15,0 4px 13px -5px #0005;
+  border-radius:20px;font:500 12px/1.3 system-ui,sans-serif;
+  pointer-events:none!important;user-select:none;white-space:nowrap;overflow:hidden;
+  &[data-phase="approval"] {--signal:light-dark(#985612,#ffc06a)}
+  &[data-phase="done"] {--signal:light-dark(#157046,#89dfb0)}
+  &[data-phase="error"] {--signal:light-dark(#aa3b42,#ffa194)}
+  &[data-phase="stopped"] {--signal:var(--cp-ink)}
+  & .cp-status-title {overflow:hidden;text-overflow:ellipsis}
+  & .cp-status-glyph {display:flex;gap:2px;align-items:center;justify-content:center;flex:none;
+    width:20px;height:20px;color:var(--signal);font-size:13px;font-weight:750}
+  & .cp-status-glyph i {display:block;width:2px;height:14px;border-radius:2px;background:currentColor;
+    animation:cp-audio 940ms ease-in-out infinite alternate;transform-origin:50% 50%}
+  & .cp-status-glyph i:nth-child(1) {height:7px;animation-delay:-.33s}
+  & .cp-status-glyph i:nth-child(2) {height:12px;animation-delay:-.78s}
+  & .cp-status-glyph i:nth-child(4) {height:11px;animation-delay:-.48s}
+  & .cp-status-glyph i:nth-child(5) {height:6px;animation-delay:-.18s}
+  &[data-still] i {animation:none}
+  & .cp-status-meta {display:flex;gap:8px;font-size:11px;color:color-mix(in srgb,var(--cp-ink) 78%,transparent)}
+  & .cp-status-meta:empty, &[data-compact] .cp-status-meta {display:none}
+  & .cp-pass {color:light-dark(#136434,#90e2b4)}
+  & .cp-fail {color:light-dark(#a33530,#ff958a)}
+  & .cp-status-clock {color:var(--signal);padding-left:9px;border-left:1px solid var(--cp-line);
+    font:500 11.5px/1.15 Consolas,monospace;font-variant-numeric:tabular-nums}
+}
+@keyframes cp-audio {0%{transform:scaleY(.4)}45%{transform:scaleY(1)}100%{transform:scaleY(.56)}}
+html:has([role="dialog"][aria-modal="true"]:not([hidden])) #codex-prism-task-island {visibility:hidden}
+@media(prefers-reduced-motion:reduce){#codex-prism-task-island .cp-status-glyph i {animation:none}}
+/* No size containment or content hiding on the host's virtualized rows. */
+html[data-codex-prism-enabled="1"] #root [data-turn-transcript][data-cp-distant] :is([data-user-message-bubble],.bg-user-message) {
+  backdrop-filter:none!important;box-shadow:none!important;
+}
+
+html[data-codex-prism-win-blur="1"] #codex-prism-task-island .cp-status-glyph i {
+  animation-play-state:paused;
+}

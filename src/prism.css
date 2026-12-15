@@ -1,0 +1,130 @@
+@layer legacy, design, input-controls, prism;
+@layer prism {
+  /* Only the workspace uses transparency. The native window keeps its opaque palette. */
+  .desktop-shell:not([data-wallpaper=plain]) {
+    isolation: isolate;
+    position: relative;
+    background: var(--bg);
+    --reading-tint: 78%;
+    --welcome-tint: 43%;
+  }
+  .desktop-shell[data-wallpaper=local] { --welcome-tint: 64%; --reading-tint: 86%; }
+  :root:is([data-theme=light],[data-theme=sand]) .desktop-shell:not([data-wallpaper=plain]) {
+    --welcome-tint: 69%;
+    --reading-tint: 88%;
+  }
+  .desktop-shell:not([data-wallpaper=plain]) :is(.desktop-workarea, .app, .settings-page) { background: transparent; }
+  .desktop-shell:not([data-wallpaper=plain]) .workspace { background: color-mix(in srgb, var(--bg) var(--reading-tint), transparent); }
+  .desktop-shell:not([data-wallpaper=plain]) .workspace.new-chat-page { background: color-mix(in srgb, var(--bg) var(--welcome-tint), transparent); }
+  .desktop-shell:not([data-wallpaper=plain]) .settings-body { background: color-mix(in srgb, var(--bg) 91%, transparent); }
+  .desktop-shell:not([data-wallpaper=plain]) .activity-rail { background: var(--window-bg); }
+  .desktop-shell:not([data-wallpaper=plain]) :is(.workspace-header, .composer-footnote, .new-chat-welcome h1) {
+    text-shadow: 0 1px 7px var(--bg);
+  }
+
+  @media (forced-colors: none) {
+    @media not (prefers-reduced-transparency: reduce) {
+      [data-glass=true] {
+        --glass-line: color-mix(in srgb, var(--text) 13%, transparent);
+        --glass-light: color-mix(in srgb, white 11%, transparent);
+        --glass-rim: linear-gradient(115deg, #8adaee, var(--accent) 24%, #abaaff 52%, #f6bad9 77%, #ffe9b4);
+        --glass-face: linear-gradient(142deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 44%),
+          color-mix(in srgb, var(--sidebar) 77%, transparent);
+        --glass-edge: inset 0 1px 0 var(--glass-light), inset 0 0 0 1px rgb(255 255 255 / .025);
+        --frame-line: var(--glass-line);
+      }
+      :root:is([data-theme=light],[data-theme=sand]) [data-glass=true] {
+        --glass-light: rgb(255 255 255 / .82);
+        --glass-rim: linear-gradient(115deg, #40a1b8, #86a9d8 27%, #8e80bc 52%, #d9909d 80%, #d7b56f);
+      }
+      [data-glass=true] :is(.desktop-titlebar, .desktop-workarea .activity-rail) {
+        background: color-mix(in srgb, var(--window-bg) 82%, transparent);
+        backdrop-filter: blur(18px);
+      }
+      [data-glass=true] .desktop-workarea > .app { border-color: var(--glass-line); box-shadow: var(--glass-edge); }
+      [data-glass=true] :is(.sidebar, .settings-navigation, .right-pane) {
+        background: var(--glass-face);
+        border-color: var(--glass-line);
+        backdrop-filter: blur(22px) saturate(125%);
+        box-shadow: var(--glass-edge);
+      }
+      [data-glass=true] .right-pane-content > :is(.workspace-panel, .side-chat, .subagent-panel) { background: transparent; }
+      [data-glass=true] :is(.right-pane-tab.selected, .settings-nav button.selected, .sidebar-chat-row.selected, .sidebar .new-chat) {
+        background: linear-gradient(110deg, var(--accent-soft-strong), var(--accent-soft));
+        box-shadow: var(--glass-edge);
+        border-radius: var(--r-lg);
+      }
+      [data-glass=true] :is(.sidebar .new-chat, .sidebar-chat-row.selected):hover { background-color: var(--accent-soft); }
+      [data-glass=true] :is(.desktop-menu-popup, .composer-popover, .usage-popover, .slash-menu) {
+        background: color-mix(in srgb, var(--surface) 91%, transparent);
+        backdrop-filter: blur(24px) saturate(140%);
+        border-color: var(--glass-line);
+        box-shadow: var(--glass-edge), var(--shadow-2);
+      }
+      [data-glass=true] .message.user .message-content {
+        background: linear-gradient(135deg, var(--accent-soft-strong), var(--accent-soft)),
+          color-mix(in srgb, var(--chat-user-bg) 78%, transparent);
+        box-shadow: var(--glass-edge), 0 3px 10px rgb(0 0 0 / .06);
+      }
+      [data-glass=true] .composer {
+        --rim-opacity: .48;
+        border-radius: var(--r-bubble);
+        border-color: var(--glass-line);
+        background: linear-gradient(158deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 48%),
+          color-mix(in srgb, var(--composer-bg) 78%, transparent);
+        backdrop-filter: blur(22px) saturate(140%);
+      }
+      [data-glass=true] .composer::before, [data-glass=true] .composer::after {
+        content: '';
+        position: absolute;
+        inset: -1px;
+        border-radius: inherit;
+        pointer-events: none;
+        transition: opacity var(--dur-2), box-shadow var(--dur-2);
+      }
+      [data-glass=true] .composer::before {
+        box-shadow: var(--glass-edge), 0 6px 20px rgb(0 0 0 / .09);
+      }
+      [data-glass=true] .composer::after {
+        padding: 1px;
+        background: var(--glass-rim);
+        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        mask-composite: exclude;
+        opacity: var(--rim-opacity);
+      }
+      [data-glass=true] .composer:is(:focus-within, .busy) { --rim-opacity: .96; }
+      [data-glass=true] .composer:is(:focus-within, .busy)::before {
+        box-shadow: var(--glass-edge), -6px 1px 24px var(--accent-soft-strong), 8px 4px 32px rgb(193 137 238 / .1);
+      }
+      [data-glass=true] .composer .send-button:not(.stop-button) { color: var(--on-accent); background: var(--accent); }
+      [data-glass=true] .composer .send-button:hover:not(:disabled) { box-shadow: 0 0 14px var(--accent-ring); }
+      [data-glass=true] .composer .model-chip { color: var(--accent); }
+
+      [data-glass=true] .settings-appearance .settings-group > .settings-card {
+        background: color-mix(in srgb, var(--surface) 70%, transparent);
+        border: 1px solid var(--glass-line);
+        border-radius: var(--r-xl);
+        box-shadow: var(--glass-edge);
+        padding-inline: 18px;
+      }
+    }
+  }
+
+
+  /* Settings and the quick drawer share the same controls. */
+  .desktop-titlebar .appearance-trigger {
+    display: grid; place-items: center; width: 32px; height: 28px; margin-right: 8px; border-radius: var(--r-md);
+  }
+  .settings-page > .settings-body.settings-appearance {padding:clamp(18px,3.6vh,36px) clamp(16px,3vw,44px) 48px;}
+  .settings-appearance .settings-content {max-width:900px;}
+  .appearance-studio {min-width:0;scroll-margin-top:24px;}
+  .appearance-native {margin-top:20px;}
+  .appearance-native summary {display:flex;align-items:center;justify-content:space-between;font-size:14px;cursor:pointer;padding:14px 0;}
+  .appearance-native details[open] summary svg {transform:rotate(180deg);}
+  .appearance-studio:not(:has([data-page=system])) + .appearance-native {display:none;}
+  .appearance-studio:empty {min-height:220px;}
+  .about-notices {margin:18px 0;color:var(--muted);font-size:var(--fs-caption);line-height:1.6;}
+  .about-notices summary {cursor:pointer;color:var(--text);}
+  .about-notices pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;text-align:left;}
+  .composer-pet { position:relative; flex:none; height:64px; pointer-events:none; }
+}

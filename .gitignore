@@ -21,6 +21,7 @@ MEMORY.md
 
 # Local development notes, design drafts and completed maintenance tasks
 /AGENTS.md
+/appearance-preview.html
 /docs/
 /resources/branding/*
 !/resources/branding/logo.png

@@ -1,0 +1,40 @@
+/* This sheet is used by both rendered source and the settings sample.
+   Keep semantic text colors for printing, selection and forced colors. */
+.syntax-sample {
+  --syntax-keyword:light-dark(#b12d39,#ff656b);--syntax-call:light-dark(#a05007,#ffab59);
+  --syntax-string:light-dark(#257336,#86e17f);--syntax-type:light-dark(#8b3bc2,#c99bff);
+}
+.syntax-sample .hljs-keyword {color:var(--syntax-keyword);}
+.syntax-sample .hljs-string {color:var(--syntax-string);}
+.syntax-sample .hljs-title {color:var(--syntax-call);}
+.syntax-sample .hljs-type {color:var(--syntax-type);}
+@media screen and (forced-colors: none) {
+  .code-syntax :is(.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-meta) {
+    --ink-start:light-dark(#1e5aaf,#81c8ff);--ink-end:light-dark(#7924b5,#cf93ff);
+  }
+  .code-syntax :is(.hljs-string,.hljs-regexp,.hljs-template-string) {
+    --ink-start:light-dark(#006953,#66dfcf);--ink-end:light-dark(#3c710d,#c3eb86);
+  }
+  .code-syntax :is(.hljs-title,.hljs-built_in) {
+    --ink-start:light-dark(#8c5807,#ffda7f);--ink-end:light-dark(#b93600,#ff9476);
+  }
+  .code-syntax :is(.hljs-type,.hljs-number,.hljs-symbol,.hljs-variable,.hljs-attr,.hljs-property,.hljs-attribute) {
+    --ink-start:light-dark(#883379,#ffacd4);--ink-end:light-dark(#5246ae,#b5a4ff);
+  }
+  html[data-codex-prism-code-gradient],:host([data-codex-prism-code-gradient]) {
+    & .code-syntax .hljs-keyword { color:light-dark(#41459a,#91b8fb); }
+    & .code-syntax :is(.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-meta,.hljs-string,.hljs-regexp,.hljs-template-string,.hljs-title,.hljs-built_in,.hljs-type,.hljs-number,.hljs-symbol,.hljs-variable,.hljs-attr,.hljs-property,.hljs-attribute):not(:has(*)) {
+      background-image:linear-gradient(105deg,
+        color-mix(in oklab,var(--ink-start) var(--codex-prism-gradient-strength),currentColor),
+        color-mix(in oklab,var(--ink-end) var(--codex-prism-gradient-strength),currentColor));
+      background-clip:text;
+      -webkit-text-fill-color:transparent;
+      &::selection { -webkit-text-fill-color:HighlightText;background-color:Highlight; }
+    }
+  }
+  html[data-codex-prism-code-glow],:host([data-codex-prism-code-glow]) {
+    & .code-syntax :is(.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-meta,.hljs-string,.hljs-regexp,.hljs-template-string,.hljs-title,.hljs-built_in,.hljs-type,.hljs-number,.hljs-symbol,.hljs-variable,.hljs-attr,.hljs-property,.hljs-attribute):not(:has(*)) {
+      text-shadow:0 0 7px color-mix(in srgb,light-dark(color-mix(in srgb,currentColor 53%,white),currentColor) var(--codex-prism-glow-strength),transparent);
+    }
+  }
+}

@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { fileIconTheme } from './build/fileIconTheme';
+import { prismRuntime } from './build/prismRuntime';
 
 export default defineConfig({
-  plugins: [react(), fileIconTheme()],
+  plugins: [react(), fileIconTheme(), prismRuntime()],
   test: { include:['src/**/*.test.{ts,tsx,mjs}'] },
   clearScreen: false,
   server: { port: 1420, strictPort: true },

@@ -6,10 +6,10 @@ const dir = process.env.SUPERCODE_LAYOUT_OUTPUT || '.supercode/design-implementa
 fs.mkdirSync(dir, { recursive: true });
 const baseUrl = process.env.SUPERCODE_TEST_URL || 'http://127.0.0.1:1420';
 const results = [];
-function fixture({ theme, draft, active, emptyProjects = false, delayStartup = false }) {
+function fixture({ theme, draft, active, chatEffects = false, emptyProjects = false, delayStartup = false }) {
   localStorage.clear();
   localStorage.setItem('supercode.theme', theme);
-  localStorage.setItem('supercode.preferences', JSON.stringify({ theme, defaultAgent: 'codex', autoTranslateReplies: false, animations: true, uiSize: 13, chatSize: 14 }));
+  localStorage.setItem('supercode.preferences', JSON.stringify({ theme, prism:chatEffects?{codeGradient:true,codeGlow:true,streamCursor:true,sessionRing:true}:undefined, defaultAgent: 'codex', autoTranslateReplies: false, animations: true, uiSize: 13, chatSize: 14 }));
   localStorage.setItem('supercode.context', 'true');
   localStorage.setItem('supercode.panel-widths.content', JSON.stringify({ left: 288, right: 520 }));
   if (active) { localStorage.setItem('supercode.session', 'fixture-chat'); localStorage.setItem('supercode.project', 'p'); }
@@ -41,10 +41,16 @@ function fixture({ theme, draft, active, emptyProjects = false, delayStartup = f
       if (command === 'plugin:event|listen') { events.set(args.handler, args.event); return args.handler; }
       if (command === 'plugin:event|unlisten') { events.delete(args.eventId); return; }
       if (command.startsWith('plugin:')) return false;
-      if (command === 'bootstrap') return { projects, sessions: active ? [{ id: 'fixture-chat', projectId: 'p', title: '设计回归样例', agent: 'codex', model: 'test-model', connectionId: profile.id, status: 'idle', nativeId: null, turnId: null, updatedAt: 1 }] : [], profiles: [profile], officialAgents: [], agents: ['codex','claude'].map(id => ({ id, name: id === 'codex' ? 'Codex' : 'Claude Code', installed: true, connected: true, path: '' })), codexPath: null, loadMcp: false, sidebar: { projects: {}, sessions: {}, sections: [] } };
+      if (command === 'bootstrap') return { projects, sessions: active ? [{ id: 'fixture-chat', projectId: 'p', title: chatEffects?'检查外观设置':'设计回归样例', agent: 'codex', model: 'test-model', connectionId: profile.id, status: chatEffects ? 'running' : 'idle', nativeId: chatEffects?'stream-test':null, turnId: chatEffects?'example':null, updatedAt: 1 }] : [], profiles: [profile], officialAgents: [], agents: ['codex','claude'].map(id => ({ id, name: id === 'codex' ? 'Codex' : 'Claude Code', installed: true, connected: true, path: '' })), codexPath: null, loadMcp: false, sidebar: { projects: {}, sessions: {}, sections: [] } };
       if (command === 'get_model_source') return source;
       if (command === 'get_linkage_state') return { configuration: null, worker: null, messages: [], active: false };
       if (command === 'list_models') return { data: models, source };
+      if (command === 'list_messages' && chatEffects) return [
+        { id:'ask',seq:1,sessionId:'fixture-chat',role:'user',kind:'userMessage',text:'请帮我检查代码',data:null },
+        { id:'resp',seq:2,sessionId:'fixture-chat',role:'assistant',kind:'agentMessage',
+          text:'## 检查范围\n\n'+['配色方案','玻璃折射','壁纸图库','智能取色','自定义背景','代码预览','文件预览','变更对比','滚动定位','窗口尺寸','代码字号','主题切换','键盘导航','方案导入','视频播放','任务状态'].map(x=>'- '+x).join('\n')+'\n\n## 代码预览\n\n以下示例展示不同语法元素的配色。\n\n```ts\nexport function greet(name: string) {\n  const title = "SuperCode"\n  return title + " · " + name\n}\n```\n\n正在整理**检查结果**',
+          data:{phase:'final_answer',status:'inProgress',turnId:'example'} },
+      ];
       if (command === 'list_messages') return active ? [
         { id: 'question', seq: 1, sessionId: 'fixture-chat', role: 'user', kind: 'userMessage', text: '检查设计实现', data: null },
         { id: 'reply', seq: 2, sessionId: 'fixture-chat', role: 'assistant', kind: 'agentMessage', text: '# 实现结果\n\n保留原有主题与底部输入框。\n\n## 验证\n\n- 菜单按聊天列定位\n- 设置往返保留草稿', data: { phase: 'final_answer' } },
@@ -119,7 +125,8 @@ async function verifyComposerFocus(input, page) {
     const composer = element.closest('.composer');
     const outer = getComputedStyle(composer), inner = getComputedStyle(element);
     return { border: outer.borderTop, outerShadow: outer.boxShadow, outerOutline: outer.outlineStyle,
-      innerShadow: inner.boxShadow, innerOutline: inner.outlineStyle, caret: inner.caretColor, text: inner.color };
+      innerShadow: inner.boxShadow, innerOutline: inner.outlineStyle, caret: inner.caretColor, text: inner.color,
+      smooth: !!element.parentElement.querySelector('.cp-smooth-caret[data-codex-prism-caret-visible="1"]') };
   });
   await input.evaluate(element => element.blur());
   const resting = await style();
@@ -128,12 +135,18 @@ async function verifyComposerFocus(input, page) {
   assert.equal(resting.innerShadow, 'none');
   assert.equal(resting.innerOutline, 'none');
   assert.equal(resting.caret, resting.text);
+  assert.equal(resting.smooth, false);
+  async function verifyFocus(source) {
+    const focused = await style();
+    const caret = focused.smooth ? 'rgba(0, 0, 0, 0)' : resting.text;
+    assert.deepEqual(focused, { ...resting, caret, smooth: focused.smooth }, source + ' focus must preserve the border and show one caret');
+  }
   await input.click();
-  assert.deepEqual(await style(), resting, 'click focus should keep the original composer border');
+  await verifyFocus('click');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
   assert.equal(await input.evaluate(element => document.activeElement === element && element.matches(':focus-visible')), true);
-  assert.deepEqual(await style(), resting, 'keyboard focus should keep the original composer border');
+  await verifyFocus('keyboard');
 }
 function stable(before, after, name) {
   for (const key of ['x','y','width','height']) assert(Math.abs(before.input[key] - after.input[key]) < 1, `${name}: input ${key} ${before.input[key]} -> ${after.input[key]}`);
@@ -162,6 +175,56 @@ async function verifyProjectEntries(browser) {
   }
   assert.deepEqual(entries[0], { width: 16, height: 16, stroke: 1.65, rowHeight: 32, iconLeft: 14, labelLeft: 38 });
   assert.deepEqual(entries[1], entries[0], 'empty and populated project rows share the same folder and alignment');
+}
+async function verifyAppearanceEffects(browser) {
+  const context = await browser.newContext({viewport:{width:1320,height:800}});
+  await context.addInitScript(fixture,{theme:'dark',active:true,chatEffects:true});
+  const page=await context.newPage();
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(10000);
+  try {
+    await page.goto(baseUrl);
+    const cursor=page.locator('.chat-scroll .reply-cursor');
+    const pane=page.locator('.workspace .chat-scroll');
+    const keyword=page.locator('.code-block .hljs-keyword').first();
+    await keyword.waitFor();
+    await page.locator('.session-ring[data-phase=running]').first().waitFor();
+    assert.match(await keyword.evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
+    assert.notEqual(await keyword.evaluate(el=>getComputedStyle(el).textShadow),'none');
+    await pane.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    await cursor.waitFor({state:'visible'});
+    const follows=()=>cursor.evaluate(el=>{
+      const last=el.parentElement.querySelector('strong').getBoundingClientRect();
+      const caret=el.getBoundingClientRect();
+      return Math.abs(last.right-caret.left)<5 && Math.abs(last.bottom-caret.bottom)<6;
+    });
+    assert.ok(await follows(),'cursor follows the final Markdown token');
+    await page.screenshot({path:dir+'/chat-effects.png'});
+    const origin=await cursor.evaluate(el=>el.style.transform);
+    await page.evaluate(()=>window.__emit('agent-event',{method:'item/agentMessage/delta',
+      params:{threadId:'stream-test',appSessionId:'fixture-chat',turnId:'example',itemId:'resp',delta:'，准备汇总。'}}));
+    await page.waitForFunction(before=>{
+      const c=document.querySelector('.chat-scroll .reply-cursor');
+      return c && !c.hidden && c.style.transform!==before && c.parentElement.textContent.includes('准备汇总');
+    },origin);
+    await pane.evaluate(el=>{el.scrollTop=0;});
+    await cursor.waitFor({state:'hidden'});
+    await pane.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    await cursor.waitFor({state:'visible'});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await cursor.waitFor({state:'hidden'});
+    await page.locator('.session-ring[data-phase=running]').first().waitFor({state:'hidden'});
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await cursor.waitFor({state:'visible'});
+    await page.evaluate(()=>window.__emit('agent-event',{method:'item/completed',
+      params:{threadId:'stream-test',appSessionId:'fixture-chat',turnId:'example',item:{type:'agentMessage',id:'resp',text:'检查完成。',status:'completed'}}}));
+    await cursor.waitFor({state:'detached'});
+    assert.deepEqual(errors,[]);
+  } catch (error) {
+    await page.screenshot({path:dir+'/chat-effects-failure.png'});
+    throw error;
+  } finally { await context.close(); }
 }
 async function verifyRestoredStartup(browser) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 960 } });
@@ -198,6 +261,7 @@ async function verifyRestoredStartup(browser) {
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
+    await verifyAppearanceEffects(browser);
     await verifyRestoredStartup(browser);
     await verifyProjectEntries(browser);
     for (const theme of ['light','dark','graphite','sand']) for (const active of [false, true]) {

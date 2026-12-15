@@ -1,0 +1,61 @@
+:host([data-dark-tone=tokyo][data-theme=dark]),:host([data-dark-tone=nord][data-theme=dark]),
+:host([data-dark-tone=dracula][data-theme=dark]),:host([data-light-paper=porcelain][data-theme=light]) {
+  --studio-card:var(--cp-card);--studio-ink:var(--cp-ink);--studio-fill:color-mix(in srgb,var(--cp-ink) 7%,var(--cp-card));
+  --studio-edge:color-mix(in srgb,var(--cp-ink) 12%,var(--cp-card));--studio-follow:var(--cp-tint);
+}
+.looks,.extra-palettes {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;}
+.look-actions,.saved-look {display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
+.look-actions {justify-content:flex-end;}
+.look,.palette-choice {
+  display:flex;align-items:center;justify-content:center;gap:8px;color:var(--ink-secondary);background:var(--studio-fill);
+  border:1px solid var(--studio-edge);border-radius:10px;min-height:38px;font-size:13px;
+}
+.look:is(:hover,[aria-pressed=true]),.palette-choice:is(:hover,[aria-pressed=true]) {
+  background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 60%,transparent);color:var(--accent);
+}
+.look i {display:block;width:15px;height:15px;border-radius:50%;box-shadow:inset 0 0 0 1px #8883;}
+.look-classic {background:linear-gradient(135deg,#6ba9ff,#b9dfff);}
+.look-minimal {background:linear-gradient(135deg,#fff,#bec4d0);}
+.look-focus {background:linear-gradient(135deg,#3b4453 50%,#757f90 50%);}
+.look-aurora {background:linear-gradient(135deg,#80ffe2,#3598e0,#a888ff);}
+.look-neon {background:linear-gradient(135deg,#9a79ff,#ff74be,#ffac66);}
+.saved-looks,.user-looks,.look-editor {margin-top:12px;}
+.saved-look {border-top:1px solid var(--hairline);min-height:40px;}
+.saved-title {min-width:0;flex:1;text-align:left;}
+.saved-title,.user-looks .chip {max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.saved-title:hover,.saved-title[aria-pressed=true] {color:var(--accent);}
+.look-editor {display:grid;gap:9px;}
+.look-name,.look-json {padding:9px 12px;width:100%;background:var(--recessed);border:1px solid var(--hairline-strong);border-radius:9px;font:inherit;color:inherit;}
+.look-json {height:110px;resize:vertical;font:12px/1.5 var(--code-font,monospace);}
+.extra-palettes {grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:10px 0 12px;}
+.palette-choice {justify-content:flex-start;padding:6px 9px;font-size:12px;}
+.palette-strip {border-radius:5px;padding:6px 7px;display:flex;gap:2px;box-shadow:inset 0 0 0 1px #8883;}
+.palette-strip i {display:block;width:5px;height:10px;border-radius:1px;}
+.syntax-sample {
+  margin-top:8px;padding:18px 0;overflow:auto;border-radius:12px;background:var(--cp-bg,var(--recessed));
+  color:var(--cp-ink,var(--ink-primary));border:1px solid var(--hairline);
+  font:14px/1.95 var(--code-font,monospace);
+}
+.sample-line {display:flex;white-space:pre;padding-right:12px;}
+.sample-line code {font:inherit;}
+.sample-line .number {padding:0 16px;text-align:right;opacity:.45;user-select:none;margin-right:16px;border-right:1px solid var(--hairline);}
+.syntax-control>.setting {min-height:37px;}
+.syntax-control {padding:4px 0 14px;}
+.syntax-control+.syntax-control {border-top:1px solid var(--hairline);padding-top:13px;}
+.syntax-control .range-row:has(:disabled) {opacity:.5;}
+@container dock-main (max-width:640px) {
+  .extra-palettes {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+  .looks {gap:4px;}
+  .look {flex-direction:column;gap:5px;min-height:56px;font-size:12px;padding:4px 0;}
+  .look-actions {gap:2px;}
+  .look-actions .restore {padding:4px;font-size:12px;}
+  .syntax-sample {font-size:12px;}
+  .sample-line .number {padding:0 8px;margin-right:9px;}
+}
+@media (max-width:840px) {
+  :host([data-inline]) .rail-btn {flex-direction:column;height:48px;gap:2px;}
+}
+:host([data-inline]) .studio-group:has(> .looks,> .syntax-control) {padding-bottom:18px;}
+:host([data-inline]) .studio-group:has(> .syntax-control) > .hint {margin-top:8px;}
+.look-actions .restore:hover {color:var(--accent);}
+.look-actions .restore:last-child {color:var(--accent);}

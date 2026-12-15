@@ -1,0 +1,166 @@
+Codex Prism — Optical UI, Wallpaper Studio & Pixel Companions for OpenAI Codex Desktop
+Derivative / Port Notice (Modified: 2026-12-15 by XiGuaOhh)
+Original Upstream Work: Obsidian Prism (https://github.com/RMvdesi/obsidian-prism)
+Copyright (C) 2026 RMvdesi
+
+================================================================================
+1. DERIVATIVE MODIFICATION & GPL-3.0 + SECTION 7 COMPLIANCE NOTICE
+================================================================================
+
+This repository (`codex-prism`) is an independent, unofficial derivative port of
+Obsidian Prism (`https://github.com/RMvdesi/obsidian-prism`) adapted cleanly for
+OpenAI Codex Desktop (Windows MSIX / Electron) starting on 2026-12-14.
+
+Notice of Modification (GPL-3.0 Section 5(a)):
+  - 2026-12-15 (v0.2.2): Updated sidebar glass, thread highlighting, optical
+    effects, pinned Dock alignment and layout diagnostics for Codex 26.1212.
+  - Ported and re-implemented runtime selectors, CSS variable mappings, CDP
+    discovery, and Windows Store MSIX launcher orchestration for OpenAI Codex
+    Desktop (`app://-/index.html` and `app://-/detached-window.html`).
+  - Added `src/platform/win-codex-native.cs`, `src/platform/codex-env.mjs`,
+    `src/platform/win-launcher.mjs`, `src/tools/probe-codex-compat.mjs`, and
+    `src/tools/privacy-gate.mjs`.
+  - Removed Antigravity-specific Sidecar SDK, Cloud Code quota polling, and
+    Google-specific DOM bindings.
+
+Pursuant to Sections 4, 5, and 7 of the GNU General Public License v3.0
+(GPL-3.0-only), all original upstream attributions and legal notices from
+Obsidian Prism are preserved below in full:
+
+  (a) Copyleft / Open-Source Reciprocity (Sections 5 & 6):
+      Any modified or derivative work distributed in source, bundled script, or
+      binary installer form MUST be licensed as a whole at no charge under the
+      GNU General Public License v3.0, with complete corresponding source code
+      made publicly accessible. Closed-source repackaging or proprietary
+      redistribution is strictly prohibited.
+
+  (b) Preservation of Legal & Attribution Notices (Section 7(b)):
+      You MUST retain all copyright notices, this `NOTICE` file, the
+      `THIRD_PARTY_NOTICES.md` file, and visible attribution crediting the
+      original upstream project and author:
+        - Upstream Project: Obsidian Prism
+        - Upstream Author:  RMvdesi
+        - Upstream Source:  https://github.com/RMvdesi/obsidian-prism
+      Interactive settings / "About" views preserve equivalent visible credits
+      to Obsidian Prism (RMvdesi) and its upstream contributors.
+
+  (c) Non-Endorsement (Sections 7(c)-(e)):
+      This project is named "Codex Prism" and is NOT an official release of
+      Obsidian Prism, RMvdesi, or OpenAI LLC. You may NOT use "Obsidian Prism"
+      or "RMvdesi" to endorse or promote derived products without prior written
+      permission.
+
+================================================================================
+2. UPSTREAM ABSORBED OPEN-SOURCE COMPONENTS (MIT LICENSE — GPL-3.0 COMPATIBLE)
+================================================================================
+
+Obsidian Prism and Codex Prism incorporate design concepts and components
+inspired by or adapted from the following permissively licensed (MIT)
+open-source projects, whose original notices are preserved in
+`THIRD_PARTY_NOTICES.md`:
+
+  - 0DNANCY/agy-claude-style (https://github.com/0DNANCY/agy-claude-style)
+    Copyright (c) 2026 0DNANCY — MIT License
+  - ATtacK030130/antigrative-dashboard (https://github.com/ATtacK030130/antigrative-dashboard)
+    Copyright (c) 2026 AG Pulse contributors — MIT License
+  - LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider (https://github.com/LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider)
+    Copyright (c) 2026 月上寒 / LLYSH-HANNARI — MIT License
+  - yiheng8023/antigravity-chinese (https://github.com/yiheng8023/antigravity-chinese)
+    Copyright (c) 2026 Antigravity Chinese Localization Contributors — MIT License
+  - wp3171216237/dsh-TUI (https://github.com/wp3171216237/dsh-TUI)
+    Copyright (c) 2026 chimney (@wp3171216237) — MIT License
+  - Design inspiration credited to Nwflower/dsh-claude-style,
+    Microqian2th/dsh-codex-effort-slider, mobius/dsh-performance-slider, and
+    claudenoshujin/claude-web.
+
+================================================================================
+3. NON-AFFILIATION & TRADEMARK DISCLAIMER
+================================================================================
+
+Codex Prism is an independent, unofficial community open-source project. It is
+NOT affiliated with, sponsored by, or endorsed by OpenAI LLC or RMvdesi.
+"OpenAI", "Codex", and "ChatGPT" are trademarks of OpenAI LLC, referenced
+solely to describe technical compatibility.
+
+4. Renderer update · 2026-12-14
+Adapted from RMvdesi/obsidian-prism @ 7a8f205 (GPL-3.0-only).
+The optical canvas, glyph and horizon renderers, spring solver, smooth caret,
+pixel rig, seasonal props, bond model and Dock styles are adapted in
+src/runtime/optics. Codex Prism supplies the desktop integration, storage,
+local scenes and settings UI. Original notices follow.
+
+Obsidian Prism (黑曜棱镜) — Optical UI, Motion & Thought Suite for Antigravity
+Copyright (C) 2026 RMvdesi (https://github.com/RMvdesi/obsidian-prism)
+
+================================================================================
+1. PRIMARY LICENSE & DOWNSTREAM DERIVATIVE OBLIGATIONS (GPL-3.0 + Section 7)
+================================================================================
+
+Obsidian Prism as a unified work and all original modules authored for this
+project are licensed under the GNU General Public License v3.0 (GPL-3.0-only).
+See the `LICENSE` file in the root directory for the full license text.
+
+Pursuant to Sections 4, 5, and 7 of the GNU General Public License v3.0, any
+person or entity distributing copies, modified versions, ports, repackaged
+installers, or derivative works based on Obsidian Prism MUST comply with all of
+the following conditions:
+
+  (a) Copyleft / Open-Source Reciprocity (Sections 5 & 6):
+      Any modified or derivative work distributed in source, bundled script, or
+      binary installer form MUST be licensed as a whole at no charge under the
+      GNU General Public License v3.0, with complete corresponding source code
+      made publicly accessible. Closed-source repackaging or proprietary
+      redistribution is strictly prohibited.
+
+  (b) Preservation of Legal & Attribution Notices (Section 7(b)):
+      You MUST retain all copyright notices, this `NOTICE` file, the
+      `THIRD_PARTY_NOTICES.md` file, and visible attribution crediting the
+      original project and author:
+        - Project: Obsidian Prism
+        - Author:  RMvdesi
+        - Source:  https://github.com/RMvdesi/obsidian-prism
+      If the derivative work includes an interactive settings or "About" UI
+      where legal notices or credits are displayed, equivalent attribution to
+      Obsidian Prism (RMvdesi) and its upstream contributors MUST be preserved.
+
+  (c) Prominent Modification Marking & Non-Endorsement (Sections 5(a), 7(c)-(e)):
+      Modified files and derivative distributions MUST carry prominent notices
+      stating that you changed the files and the date of modification. You may
+      NOT use the name "Obsidian Prism" or the author handle "RMvdesi" to
+      endorse or promote derived products or misrepresent modified versions as
+      official releases without prior written permission.
+
+================================================================================
+2. ABSORBED UPSTREAM OPEN-SOURCE COMPONENTS (MIT LICENSE — GPL-3.0 COMPATIBLE)
+================================================================================
+
+Obsidian Prism incorporates and adapts components from the following permissively
+licensed (MIT) open-source projects, whose original copyright and permission
+notices are preserved in full in `THIRD_PARTY_NOTICES.md`:
+
+  - 0DNANCY/agy-claude-style (https://github.com/0DNANCY/agy-claude-style)
+    Copyright (c) 2026 0DNANCY — MIT License (compatible with GPL-3.0-only)
+  - ATtacK030130/antigrative-dashboard v0.9.1 (https://github.com/ATtacK030130/antigrative-dashboard)
+    Copyright (c) 2026 AG Pulse contributors — MIT License (compatible with GPL-3.0-only),
+    absorbed and adapted in `vendor/pulse-dashboard/`
+  - LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider (https://github.com/LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider)
+    Copyright (c) 2026 月上寒 / LLYSH-HANNARI — MIT License (compatible with GPL-3.0-only),
+    absorbed and adapted in `vendor/effort-slider/`
+  - yiheng8023/antigravity-chinese v3.3.63 (https://github.com/yiheng8023/antigravity-chinese)
+    Copyright (c) 2026 Antigravity Chinese Localization Contributors — MIT License (compatible with GPL-3.0-only),
+    dictionary & DOM translation reference re-architected into pure CDP Channel 4 in `vendor/host-i18n/`
+
+Design & interaction inspiration is also gratefully credited to:
+  - Nwflower/dsh-claude-style
+  - Microqian2th/dsh-codex-effort-slider
+  - mobius/dsh-performance-slider
+  - claudenoshujin/claude-web (Mascot Pile & Micro-Ecology Interaction Inspiration)
+  - wp3171216237/dsh-TUI (Deepy DeepSeek pixel whale design & water-spout inspiration, MIT License)
+
+================================================================================
+3. NON-AFFILIATION DISCLAIMER
+================================================================================
+
+Obsidian Prism is an independent open-source project and is not affiliated with
+or endorsed by Google LLC. "Antigravity" and "Google" are trademarks or product
+names of Google LLC, referenced solely to describe compatibility.

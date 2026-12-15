@@ -40,6 +40,8 @@ mod desktop_control_smoke;
 #[cfg(windows)]
 mod desktop_banner;
 mod desktop_glow;
+#[cfg(windows)]
+mod desktop_instance;
 mod desktop_lifecycle;
 mod desktop_smoke;
 mod extensions;
@@ -216,7 +218,7 @@ pub fn run() {
         }
     }
     let builder = tauri::Builder::default();
-    let builder = if smoke_test
+    let isolated = smoke_test
         || diagnostic_dir.is_some()
         || automation_test
         || agents_test
@@ -226,14 +228,28 @@ pub fn run() {
         || browser_viewport_test
         || followup_test
         || installation_test
-    {
+        || update_test;
+    #[cfg(windows)]
+    let startup_guard = if isolated {
+        None
+    } else {
+        match desktop_instance::claim() {
+            Ok(Some(guard)) => Some(guard),
+            Ok(None) => return, // A more recently started copy already owns the desktop.
+            Err(error) => {
+                desktop_instance::report(&error);
+                return;
+            }
+        }
+    };
+    let builder = if isolated {
         builder
     } else {
         builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
             let _ = desktop_lifecycle::show_window(app, "main");
         }))
     };
-    builder
+    let app = builder
         .manage(outbox::Outbox::default())
         .manage(linkage::Linkage::default())
         .manage(media::Media::default())
@@ -542,32 +558,35 @@ pub fn run() {
             extensions::open_extension_folder,
         ]))
         .build(context)
-        .expect("无法启动 SuperCode")
-        .run(|app, event| {
-            if let tauri::RunEvent::ExitRequested { code, ref api, .. } = event {
-                desktop_lifecycle::on_exit_requested(app, code, api);
-            }
-            if matches!(
-                event,
-                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
-            ) {
-                window_state::flush(app);
-            }
-            if matches!(event, tauri::RunEvent::Exit) {
-                runtime_diagnostics::record(app, None, "app_exited", serde_json::json!({}));
-                desktop_control::shutdown(app);
-                browser::shutdown(app);
-                managed_services::shutdown(app);
-                let state = app.state::<AppState>();
-                if let Ok(mut client) = state.runtime.client.try_lock() {
-                    client.take();
-                };
-                if let Ok(mut client) = state.claude.client.try_lock() {
-                    client.take();
-                };
-                if let Ok(mut client) = state.native.client.try_lock() {
-                    client.take();
-                };
-            }
-        });
+        .expect("无法启动 SuperCode");
+    // build() has registered the single-instance plugin's hidden window.
+    #[cfg(windows)]
+    drop(startup_guard);
+    app.run(|app, event| {
+        if let tauri::RunEvent::ExitRequested { code, ref api, .. } = event {
+            desktop_lifecycle::on_exit_requested(app, code, api);
+        }
+        if matches!(
+            event,
+            tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+        ) {
+            window_state::flush(app);
+        }
+        if matches!(event, tauri::RunEvent::Exit) {
+            runtime_diagnostics::record(app, None, "app_exited", serde_json::json!({}));
+            desktop_control::shutdown(app);
+            browser::shutdown(app);
+            managed_services::shutdown(app);
+            let state = app.state::<AppState>();
+            if let Ok(mut client) = state.runtime.client.try_lock() {
+                client.take();
+            };
+            if let Ok(mut client) = state.claude.client.try_lock() {
+                client.take();
+            };
+            if let Ok(mut client) = state.native.client.try_lock() {
+                client.take();
+            };
+        }
+    });
 }

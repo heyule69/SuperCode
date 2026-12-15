@@ -272,7 +272,7 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
       {shownSource?.providerName ? <span className="model-chip-provider">{shownSource.providerName}</span> : null}
       {needsProvider ? <Plus size={12}/> : <ChevronDown size={11} />}
     </button>
-    {open ? <div ref={popover} className="composer-popover model-popover" style={{ left }} role="dialog" aria-label="模型选择" onKeyDown={move}>
+    {open ? <div ref={popover} data-model-picker-view="" className="composer-popover model-popover" style={{ left }} role="dialog" aria-label="模型选择" onKeyDown={move}>
       <div className="model-menu-heading"><h2>选择模型</h2><span title={selectedName}>{selectedName}</span><button type="button" className="icon-button" aria-label="关闭模型选择" onClick={() => close(true)}><X size={15}/></button></div>
       <SearchField className="model-picker-search search-field" compact ref={searchInput} aria-label="搜索模型菜单" placeholder="搜索模型或供应商" value={search} onValueChange={value => { setSearch(value); setPage(0); pendingFocus.current = null; }}>
         <button type="button" className="icon-button" aria-label="刷新模型" title="刷新模型" disabled={loading || loadingMagpie || official.loading || busy || !desktop} onClick={() => { reload(true); refreshMagpie(); official.refresh(); speeds.refresh(); setAccountRevision(value => value + 1); }}>{loading || loadingMagpie || official.loading ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}</button>
@@ -282,7 +282,7 @@ export function ModelMenu({ value, models, catalogLoaded, catalogWarning, profil
         {available.map(g => <button type="button" key={g.id} aria-pressed={filter === g.id && upstreamFilter === null} title={sourceLabel(g.source)} onClick={() => { setSelectionFilter({ connectionId: g.id }); setPage(0); }}><ProviderIcon provider={g.source.providerId} name={connectionLabel(g.source)} mark={g.source.mark}/><span>{connectionLabel(g.source)}</span></button>)}
         {magpieFilters.map(({ connectionId, provider, name }) => <button type="button" key={JSON.stringify([connectionId, provider])} aria-label={`Magpie · ${name}`} aria-pressed={filter === connectionId && upstreamFilter === provider} onClick={() => { setSelectionFilter({ connectionId, upstreamProvider: provider }); setPage(0); }}><span>{name}</span></button>)}
       </div> : null}
-      <div ref={list} className="model-menu-scroll" style={{ maxHeight: listHeight }} role="menu" aria-label="可用模型">
+      <div ref={list} data-model-picker-list="" className="model-menu-scroll" style={{ maxHeight: listHeight }} role="menu" aria-label="可用模型">
         {visible.filter(group => !group.options.length || group.options.some(option => pageKeys.has(option.key))).map(group => <div className="model-source-group" key={group.id}>
           <div className="model-group-heading" title={sourceLabel(group.source)}><span><span className="model-group-mark" aria-hidden="true"><ProviderIcon provider={group.source.providerId} name={connectionLabel(group.source)} mark={group.source.mark}/></span><span>{connectionLabel(group.source)}</span></span></div>
           {!group.options.length ? <div className="model-menu-empty">{loading || official.loading || loadingMagpie ? '正在加载模型…' : relevantWarning ? '暂时无法读取模型' : '暂无模型'}</div> : null}

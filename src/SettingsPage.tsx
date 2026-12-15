@@ -15,7 +15,7 @@ const groups = [
   { label: '个人', items: [
     { id: 'general', label: '常规', icon: Settings2, terms: '权限 默认 Agent 发送 快捷键' },
     { id: 'notifications', label: '通知', icon: Bell, terms: '系统 任务完成 失败 审批 提示音 后台 隐私' },
-    { id: 'appearance', label: '外观', icon: Palette, terms: '主题 字体 字号 动画 颜色 强调色 背景 前景' },
+    { id: 'appearance', label: '外观', icon: Palette, terms: '主题 字体 字号 动画 颜色 强调色 背景 前景 玻璃 壁纸 抽屉 宠物 动效 光标 视频 节能 伙伴 代码 语法 渐变 微光 拖尾 粒子 流光 方案 预设' },
     { id: 'personalization', label: '个性化', icon: UserRound, terms: '自定义指令' },
   ] },
   { label: '工作区', items: [

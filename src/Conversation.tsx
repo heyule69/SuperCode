@@ -166,7 +166,7 @@ const MessageView = memo(function MessageView({ message: m, openFile }: { messag
   return <article className={`message ${m.role} ${informational ? 'command-result' : ''} ${pending(m.data?.status) ? 'streaming' : ''}`} aria-label={user ? '你的消息' : m.role === 'system' ? informational ? '命令结果' : '运行提示' : undefined}>
     {images.length ? <div className="message-user-images" aria-label="消息图片">{images.map(a => <span className="message-image-attachment" key={a.path} data-resource-path={a.path}><AttachmentImage attachment={{ name:a.name, path:a.path! }}/></span>)}</div> : null}
     {user ? <MediaList media={media}/> : null}
-    {hasBubble ? <div className="message-content">
+    {hasBubble ? <div className="message-content" data-user-message-bubble={user ? '' : undefined}>
       {m.role === 'system' ? <div className="system-message-label">{informational ? m.kind === 'goalState' ? '目标' : '命令结果' : '运行提示'}</div> : null}
       {inlineAttachments.length ? <div className="message-attachments"><SkillBadges attachments={inlineAttachments}/>{inlineAttachments.filter(a=>a.kind!=='skill').map((a,i) => a.kind === 'image' && a.path ? <span className="message-image-attachment" key={a.path}><AttachmentImage attachment={{ name:a.name, path:a.path }}/></span> : <span key={i}><FileCode2 size={12}/>{a.name}</span>)}</div> : null}
       {user ? displayedText ? <div className="message-text">{displayedText}</div> : null : m.role === 'assistant' ? <ReplyText text={m.text} openFile={openFile} streaming={pending(m.data?.status)} /> : <Suspense fallback={<div className="message-text">{m.text}</div>}><Markdown text={m.text} openFile={openFile} /></Suspense>}
@@ -190,6 +190,14 @@ const TurnView = memo(function TurnView({ turn, lifecycle, pendingLabel, agentNa
   const resultIds = new Set(presentation.final.map(message=>message.id));
   const result = turn.items.filter(message=>resultIds.has(message.id)||agentRow(message));
   const marker = turn.run;
+  const latestFirst = turn.items.slice().reverse();
+  const activeTool = latestFirst.find(item => pending(activityStatus(item)) && (item.kind === 'fileChange' || item.kind === 'commandExecution'));
+  const test = latestFirst.find(item => {
+    const command = item.kind === 'commandExecution' ? item.data?.command :
+      item.kind === 'claudeToolCall' && item.data?.tool === 'Bash' ? activityCommand(item) : null;
+    return typeof command === 'string' && /^(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test(?::\S+)?|(?:cargo|go|dotnet)\s+test|(?:npx\s+)?(?:vitest|jest|playwright\s+test)|(?:python\s+-m\s+)?pytest)(?:\s|$)/i.test(command.trim());
+  });
+  const testState = test && activityStatus(test);
   const responsePendingLabel = marker?.data?.phase === 'awaitingResponse' && lifecycle.sessionStatus === 'running'
     ? '正在等待模型响应…' : pendingLabel;
   const processKey = marker?.id ?? turn.id;
@@ -231,9 +239,12 @@ const TurnView = memo(function TurnView({ turn, lifecycle, pendingLabel, agentNa
     }
     return content;
   }
-  return <div className="conversation-turn" data-conversation-turn={turn.id}>
+  return <div className="conversation-turn" data-turn-transcript=""
+    data-tool-kind={generating ? activeTool?.kind : undefined}
+    data-test-status={testState === 'completed' ? 'passed' : testState === 'failed' ? 'failed' : generating && testState && pending(testState) ? 'running' : undefined}
+    data-turn-status={typeof marker?.data?.status === 'string' ? marker.data.status : undefined} data-conversation-turn={turn.id}>
     {turn.user ? <MessageView message={turn.user} openFile={openFile} /> : null}
-    {turn.items.length || marker || generating ? <section className="assistant-turn" data-running={generating || undefined} aria-label={`${agentName} 回复`}>
+    {turn.items.length || marker || generating ? <section className="assistant-turn" data-live-response-surface={generating || undefined} data-running={generating || undefined} aria-label={`${agentName} 回复`}>
       {presentation.completed ? <div className="turn-process-header">
           {process.length && processDisplay === 'collapsible' ? <button type="button" className="turn-process-toggle" aria-label="执行过程" aria-expanded={processOpen} aria-controls={`process-${turn.id}`} onClick={() => setExpandedProcess(processOpen ? null : processKey)}>{summary}<ChevronRight size={15} className={processOpen ? 'expanded' : ''}/></button> : <div className="turn-process-label">{summary}</div>}
         </div> : null}

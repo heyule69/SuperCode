@@ -78,6 +78,8 @@ import { useChatReadReceipt } from './useChatReadReceipt';
 import { clipboardImages, imageBase64, imageBytes, MAX_ATTACHMENTS, MAX_TOTAL_IMAGE_BYTES, mergeAttachments, readClipboardImages, validateImageFile } from './attachments';
 const AgentSettings = lazy(() => import('./AgentSettings'));
 const ClientSettings = lazy(() => import('./ClientSettings'));
+const PrismHost = lazy(() => import('./PrismHost'));
+const OpenSourceNotices = lazy(() => import('./OpenSourceNotices'));
 const UsagePanel = lazy(() => import('./UsagePanel'));
 const QuotaPanel = lazy(() => import('./QuotaPanel'));
 const WorkspacePanel = lazy(() => import('./WorkspacePanel'));
@@ -92,6 +94,8 @@ const statusText: Record<string, string> = { idle: '已就绪', starting: '正�
 export default function App() {
   const [linkageOpen,setLinkageOpen]=useState(false);
   const [prefs, setPrefs] = useState(loadPreferences);
+  const [drawerTab, setDrawerTab] = useState<string | null>(null);
+  const closeDrawer = useStableCallback(() => setDrawerTab(null));
   const [ready, setReady] = useState(false);
   const [startupFailed, setStartupFailed] = useState(false);
   const [sideDraft,setSideDraft]=useState<SideDraft|null>(null);
@@ -625,8 +629,22 @@ export default function App() {
   }, [ready, messagesLoading, sessionId]);
   useModalFocus(!!modal && modal !== 'project', modalElement, () => setModal(null), textarea, modalWorking);
   useModalFocus(!!selectionDetail, selectionModalElement, () => setSelectionDetail(''), textarea);
+  const appearanceBlocked = !!modal || linkageOpen || !!selectionDetail || sidebarDialog || updateDialog;
+  const canOpenDrawer = prefs.drawerEnabled && !appearanceBlocked;
+  useEffect(() => {
+    if (!canOpenDrawer || settingsOpen) closeDrawer();
+  }, [canOpenDrawer, settingsOpen, closeDrawer]);
   useEffect(() => {
     function shortcuts(e: KeyboardEvent) {
+      if (canOpenDrawer && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP' && !e.isComposing) {
+        e.preventDefault();
+        if (!e.repeat && !document.querySelector('.image-preview-backdrop')) setDrawerTab(tab => tab ? null : 'current');
+        return;
+      }
+      if (drawerTab && (e.key === 'Escape' || e.composedPath().includes(document.getElementById('codex-prism-dock-host')!))) {
+        if (e.key === 'Escape') { e.preventDefault(); closeDrawer(); }
+        return;
+      }
       if (sidebarDialog || updateDialog || selectionDetail || linkageOpen || modalRef.current === 'project') return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setModal('search'); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); newSessionRef.current(); }
@@ -636,7 +654,7 @@ export default function App() {
       if (e.key === 'Escape' && !modalWorking) { if (modalRef.current) setModal(null); else if (settingsOpenRef.current) setSettingsOpen(false); }
     }
     window.addEventListener('keydown', shortcuts); return () => window.removeEventListener('keydown', shortcuts);
-  }, [modalWorking, sidebarDialog, updateDialog, selectionDetail, linkageOpen]);
+  }, [modalWorking, sidebarDialog, updateDialog, selectionDetail, linkageOpen, canOpenDrawer, drawerTab, closeDrawer]);
 
   function addProject() { setModal('project'); }
   async function createProject(path: string, name: string) {
@@ -1129,7 +1147,14 @@ export default function App() {
     ] },
   ];
 
-  return <ReplyTranslationContext.Provider value={prefs.autoTranslateReplies}><PlanDisplayContext.Provider value={planDisplay}><div className="desktop-shell" inert={updateDialog}><DesktopTitleBar menus={desktopMenus} back={() => void navigate(-1)} forward={() => void navigate(1)} canBack={settingsOpen || navigation.index > 0} canForward={navigation.index < navigation.entries.length - 1} sidebar={sidebar} toggleSidebar={() => setSidebar(v => !v)} blocked={!!modal || linkageOpen || !!selectionDetail || sidebarDialog || updateDialog} report={report}/><div className="desktop-workarea"><ActivityRail settings={settingsOpen} blocked={!!modal || linkageOpen || !!selectionDetail || sidebarDialog || updateDialog} home={() => setSettingsOpen(false)} create={() => { setSettingsOpen(false); void newSession(); }} search={() => setModal('search')} projects={() => { setSettingsOpen(false); setSidebar(true); }} preferences={() => { setSettingsTab('general'); openSettings(); }}/><div ref={panels.root} className={`app ${settingsOpen ? 'settings-open' : ''} ${sidebar ? '' : 'sidebar-hidden'} ${right.tabs.length ? '' : 'context-hidden'}`}>
+  return <ReplyTranslationContext.Provider value={prefs.autoTranslateReplies}><PlanDisplayContext.Provider value={planDisplay}>
+    <div className="desktop-shell" data-prism-palette={prefs.prism?.themeMode === 'dark' || prefs.prism?.themeMode === 'light'} data-glass={prefs.glassEnabled && prefs.prism?.enabled !== false} data-wallpaper={prefs.prism?.enabled === false ? 'plain' : prefs.wallpaperScene} inert={updateDialog}>
+      <Suspense fallback={null}>
+        <PrismHost prefs={prefs} setPrefs={setPrefs} tab={appearanceBlocked ? null : drawerTab} close={closeDrawer}/>
+      </Suspense>
+      <DesktopTitleBar openAppearance={prefs.drawerEnabled ? () => setDrawerTab(tab => tab ? null : 'current') : undefined}
+        menus={desktopMenus} back={() => void navigate(-1)} forward={() => void navigate(1)} canBack={settingsOpen || navigation.index > 0} canForward={navigation.index < navigation.entries.length - 1} sidebar={sidebar} toggleSidebar={() => setSidebar(v => !v)} blocked={appearanceBlocked} report={report}/>
+      <div className="desktop-workarea" data-app-shell-workspace-row=""><ActivityRail settings={settingsOpen} blocked={appearanceBlocked} home={() => setSettingsOpen(false)} create={() => { setSettingsOpen(false); void newSession(); }} search={() => setModal('search')} projects={() => { setSettingsOpen(false); setSidebar(true); }} preferences={() => { setSettingsTab('general'); openSettings(); }}/><div ref={panels.root} className={`app ${settingsOpen ? 'settings-open' : ''} ${sidebar ? '' : 'sidebar-hidden'} ${right.tabs.length ? '' : 'context-hidden'}`}>
     <aside className={`sidebar ${sidebar ? "" : "pane-collapsed"}`} hidden={settingsOpen} aria-hidden={!sidebar} inert={!sidebar || !!modal || linkageOpen || !!selectionDetail || sidebarDialog}>
       {!settingsOpen ? <div {...panels.handle('left')}/> : null}
       <div className="brand"><span>SuperCode</span><button className="icon-button brand-search" aria-label="搜索会话" title="搜索会话 (Ctrl+K)" onClick={() => setModal('search')}><Search size={16}/></button></div>
@@ -1138,7 +1163,7 @@ export default function App() {
     </aside>
 
     <div className="conversation-surface" hidden={settingsOpen}>
-    <main className={`workspace${newChat ? ' new-chat-page' : ''}`} hidden={settingsOpen} inert={!!modal || linkageOpen || !!selectionDetail || sidebarDialog}>
+    <main data-app-shell-main-surface="" data-app-shell-active-page={!settingsOpen} className={`workspace${newChat ? ' new-chat-page' : ''}`} hidden={settingsOpen} inert={!!modal || linkageOpen || !!selectionDetail || sidebarDialog}>
       {desktop ? <AppUpdateNotice busy={anyBusy} blocked={!ready || !!modal || linkageOpen || sidebarDialog || !!selectionDetail || settingsOpen || rightMenuOpen} dialogChanged={setUpdateDialog} open={() => { setSettingsTab('about'); openSettings(); }}/> : null}
       <header className="workspace-header"><div className="breadcrumbs">{!sidebar ? <button className="icon-button" title="展开侧栏" onClick={() => setSidebar(true)}><PanelLeftOpen size={18} /></button> : null}<Folder size={15} /><strong title={`${project?.name ?? '工作区'} · ${session?.title ?? '新会话'}`}>{session?.title ?? project?.name ?? '新聊天'}</strong>{!desktop ? <span className="preview-badge">界面预览</span> : null}</div><div className="header-actions">
         <button className={`icon-button ${right.active==='browser' ? 'on' : ''}`} aria-label="打开内置浏览器" aria-pressed={right.active==='browser'} title={right.active==='browser' ? '关闭浏览器' : '内置浏览器'} disabled={!desktop || !sessionId} onClick={()=>right.active==='browser' ? closeRight('browser') : openBrowser()}><Globe size={16}/></button>
@@ -1178,8 +1203,11 @@ export default function App() {
         {questionPending ? <Suspense fallback={<div className="working-indicator">正在加载提问…</div>}><QuestionDock requests={currentRequests} respond={respondRequest} /></Suspense> : null}
         <div className="plan-decision-dock" ref={setPlanDock}/>
         {busy && session?.turnId && messages.some(message => message.kind === 'turnDiff') ? <Suspense fallback={null}><TurnChangesDock key={sessionId} messages={messages} activeTurnId={session.turnId} showDiff={showDiff}/></Suspense> : null}
+        {prefs.petEnabled && prefs.prism?.enabled !== false && <div className="composer-pet" aria-hidden="true"/>}
         <FollowupQueue rows={followups.rows.filter(row=>row.sessionId===sessionId)} agent={agentId} turnId={session?.turnId} steeringMode={followups.steeringMode} change={changeFollowup} steer={steerFollowup} openSide={row=>void openSide(row)} edit={followupEditor.begin} editingId={followupEditor.editingId}/>
-        <form ref={composerDrop} className={`composer ${busy ? 'busy' : ''}`} onSubmit={e => { e.preventDefault(); void send(); }}>
+        <form data-composer-surface-variant="main" data-composer-placement={newChat ? 'home' : 'thread'}
+          data-prism-session={sessionId} data-turn-status={busy ? 'running' : session?.status} data-approval-pending={currentRequests.length > 0 || session?.status === 'waiting'}
+          ref={composerDrop} className={`composer ${busy ? 'busy' : ''}`} onSubmit={e => { e.preventDefault(); void send(); }}>
           {followupEditor.editingId?<div className="composer-editing"><span>编辑排队消息</span><button type="button" disabled={followupEditor.busy} onClick={()=>void followupEditor.cancel()}>取消编辑</button></div>:null}
           {slashOptions.length || composerFocused && skillQuery && !commandsDismissed && (skillsLoading || skillsError) ? <div className="slash-menu" id="agent-commands" role="listbox" aria-label="命令与技能" aria-busy={skillsLoading}>{slashOptions.map((c, index) => <button id={`agent-command-${index}`} className={index === slashIndex ? 'selected' : ''} type="button" role="option" aria-selected={index === slashIndex} key={c.name} onMouseDown={e => e.preventDefault()} onClick={() => selectCommand(index)}><span className="slash-option-name">{c.skill ? <Sparkles size={14}/> : <Terminal size={14}/>}<code>{c.name}</code></span><span className="slash-option-detail" title={c.detail}>{c.detail}{c.skill ? <small>{skillSource(c.skill)}</small> : null}</span>{c.skill ? <small className="slash-option-kind">技能</small> : null}</button>)}{skillsLoading ? <div className="slash-menu-status" role="status">读取技能…</div> : skillsError ? <div className="slash-menu-status error-text" role="alert">{skillsError}</div> : null}</div> : null}
           <AttachmentStrip attachments={attachments} loading={importingImages} remove={path => setAttachments(old => old.filter(a => a.path !== path))} />
@@ -1213,21 +1241,21 @@ export default function App() {
         <Suspense fallback={<div className="workspace-loading">正在打开工作空间…</div>}><WorkspacePanel embedded active={showContext && !settingsOpen} projectId={projectId} sessionId={sessionId} workspacePath={workspacePath} workspaceName={project?.name ?? session?.title} changes={changes} loading={changesLoading} preview={null} expanded={workspaceExpanded} refresh={() => void refreshChanges(projectId)} close={()=>right.close('workspace')} expand={() => setWorkspaceExpanded(value => !value)} closePreview={()=>{}} openFile={path => void showFile(path)} reviewFile={reviewFile} showDiff={showDiff} reveal={() => void openPath('.', 'reveal').catch(report)}/></Suspense>
       </section> : null}
       {right.tabs.filter(tab=>tab.kind==='document' && tab.preview && tab.id===right.active && !settingsOpen).map(tab=><Suspense key={tab.id} fallback={<section hidden={right.active!==tab.id} className="workspace-loading">正在打开文档…</section>}><DocumentPanel preview={tab.preview!} hidden={right.active!==tab.id} openFile={showFile}/></Suspense>)}
-      {showBrowser ? <Suspense fallback={<aside className="browser-panel" hidden={right.active!=='browser'}>正在打开浏览器…</aside>}><BrowserPanel embedded key={sessionId} sessionId={sessionId} visible={right.active==='browser' && !settingsOpen && !modal && !sidebarDialog && !selectionDetail && !rightMenuOpen && !updateDialog} close={()=>right.close('browser')} expanded={workspaceExpanded} expand={()=>setWorkspaceExpanded(value=>!value)}/></Suspense> : null}
+      {showBrowser ? <Suspense fallback={<aside className="browser-panel" hidden={right.active!=='browser'}>正在打开浏览器…</aside>}><BrowserPanel embedded key={sessionId} sessionId={sessionId} visible={right.active==='browser' && !drawerTab && !settingsOpen && !modal && !sidebarDialog && !selectionDetail && !rightMenuOpen && !updateDialog} close={()=>right.close('browser')} expanded={workspaceExpanded} expand={()=>setWorkspaceExpanded(value=>!value)}/></Suspense> : null}
       {sideDraft && right.tabs.some(tab=>tab.kind==='question') ? <Suspense fallback={<aside className="side-chat" hidden={!visibleSideChat}>正在打开侧边聊天…</aside>}><SideChat codexRevision={agents.find(agent => agent.id === 'codex')?.path ?? ''} pendingConnectionChanged={updateSidePendingConnection} embedded hidden={!visibleSideChat} key={sideDraft.key} draft={sideDraft} projectId={sideDraft.projectId??projectId} agent={sideDraft.agent??agentId} connectionId={sideDraft.connectionId??connectionId} defaults={followupPayload('')} profiles={profiles} enterSend={prefs.enterSend} manageProviders={(agent,draft)=>{setSideDraft(draft);setProviderSettingsAgent(agent);setSettingsTab('providers');openSettings();}} close={()=>closeRight('question')} opened={()=>void refresh()} openFile={showFile} showDiff={showDiff} providerRequired={(agent,draft)=>{setSideDraft(draft);showProviderRequired(agent);}}/></Suspense> : null}
       {showSubagents ? <Suspense fallback={<aside className="subagent-panel" hidden={!visibleSubagents}><span className="pending-text">正在打开子智能体...</span></aside>}><SubagentPanel embedded hidden={!visibleSubagents} agents={subagents} onStatus={updateSubagentStatus} selected={subagentSelection?.key??null} select={key=>setSubagentSelection({sessionId,key})} close={closeSubagents} sessionId={sessionId} projectId={projectId} openFile={showFile} showDiff={showDiff} openPath={openPath} expanded={workspaceExpanded} expand={()=>setWorkspaceExpanded(value=>!value)}/></Suspense> : null}
       {right.tabs.some(tab=>tab.kind==='linkage')?<Suspense fallback={<div className="workspace-loading">正在读取执行记录…</div>}><LinkagePanel state={linkage.state} hidden={right.active!=='linkage'} projectId={projectId} openFile={showFile} showDiff={showDiff} openPath={openPath}/></Suspense>:null}
     </RightPane>
     {linkageOpen?<Suspense fallback={<div className="working-indicator">正在打开联动设置…</div>}><LinkageDialog value={linkageValue} catalogs={availableLinkageCatalogs} disabled={busy} onClose={()=>setLinkageOpen(false)} onApply={applyLinkage} manage={agent=>{setLinkageOpen(false);setProviderSettingsAgent(agent);setSettingsTab('providers');openSettings();}}/></Suspense>:null}
 
-    {settingsOpen ? <SettingsPage tab={settingsTab} select={setSettingsTab} blocked={!!modal || linkageOpen || !!selectionDetail || sidebarDialog || updateDialog}>
+    {settingsOpen ? <SettingsPage tab={settingsTab} select={setSettingsTab} blocked={appearanceBlocked}>
       {modalError ? <div className="error-banner modal-error" role="alert"><span>{modalError}</span><button className="icon-button" aria-label="关闭错误提示" onClick={() => setModalError('')}><X size={14} /></button></div> : null}
       {settingsTab === 'agents' ? <Suspense fallback={<SettingsLoading/>}><AgentSettings agents={agents} busy={anyBusy || configuring} loadMcp={loadMcp} setLoadMcp={setLoadMcp} saveMcp={saveCodex}/></Suspense> : null}
       {settingsTab === 'providers' ? <Suspense fallback={<SettingsLoading/>}><ProviderSettings profiles={profiles} officialAgents={officialAgents} order={connectionOrder} runningConnections={runningConnections} updated={connectionUpdated} initialAgent={providerSettingsAgent} /></Suspense> : null}
       {settingsTab === 'general' ? <GeneralSettings prefs={prefs} setPrefs={setPrefs} busy={anyBusy} autoExpand={autoExpand} setAutoExpand={setAutoExpand} agents={agents} /> : null}
       {settingsTab === 'usage' ? <Suspense fallback={<SettingsLoading/>}><UsagePanel /></Suspense> : null}
       {settingsTab === 'quota' ? <Suspense fallback={<SettingsLoading/>}><QuotaPanel profiles={profiles} officialAgents={officialAgents} /></Suspense> : null}
-      {settingsTab === 'about' ? <div className="about-settings"><div className="settings-page-heading"><h2>关于</h2></div><div className="about-app"><img className="app-brand-icon" src="/app-icon.png" alt="SuperCode 图标" width={56} height={56} /><div><strong>SuperCode</strong><span>当前版本 {appVersion}</span></div></div><AppUpdateSettings busy={anyBusy}/></div> : null}
+      {settingsTab === 'about' ? <div className="about-settings"><div className="settings-page-heading"><h2>关于</h2></div><div className="about-app"><img className="app-brand-icon" src="/app-icon.png" alt="SuperCode 图标" width={56} height={56} /><div><strong>SuperCode</strong><span>当前版本 {appVersion}</span></div></div><AppUpdateSettings busy={anyBusy}/><Suspense fallback={null}><OpenSourceNotices/></Suspense></div> : null}
       {['appearance','personalization','notifications','skills','plugins','automation'].includes(settingsTab) ? <Suspense fallback={<SettingsLoading/>}><ClientSettings key={settingsTab} tab={settingsTab as ClientTab} prefs={prefs} setPrefs={setPrefs} projectId={projectId} busy={anyBusy} addSkill={addSkill} /></Suspense> : null}
 {settingsTab === 'resources' ? <><div className="settings-page-heading"><h2>资源</h2><button className="icon-button" title="刷新内存" onClick={() => void inspectRuntime()}><RefreshCw size={14} /></button></div><div className="settings-section">{runtime && desktop ? <><div className="memory-grid"><div><span>应用与 WebView</span><strong>{(runtime.shellBytes / 1024 / 1024).toFixed(0)}<small> MiB</small></strong></div><div><span>Agent 与工具</span><strong>{(runtime.agentBytes / 1024 / 1024).toFixed(0)}<small> MiB</small></strong></div></div><p className="muted">{runtime.running ? 'Agent 运行中' : 'Agent 未运行'}</p></> : <p className="muted">{desktop ? '正在读取内存…' : '桌面版可查看内存'}</p>}<dl className="resource-info">{runtime && desktop ? <div><dt>空闲释放</dt><dd>{runtime.idleReleaseSeconds % 60 === 0 ? `${runtime.idleReleaseSeconds / 60} 分钟` : `${runtime.idleReleaseSeconds} 秒`}</dd></div> : null}<div><dt>会话保存</dt><dd>本机</dd></div></dl>{desktop ? <button className="quiet-button" disabled={anyBusy} onClick={() => { void call('release_runtime').then(inspectRuntime).catch(report); }}>释放空闲进程</button> : null}</div></> : null}
     </SettingsPage> : null}

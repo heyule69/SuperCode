@@ -17,7 +17,7 @@ function ChangeSummary({ changes, showDiff }: { changes: ReturnType<typeof curre
   const added = changes.files.reduce((sum, file) => sum + file.added, 0);
   const removed = changes.files.reduce((sum, file) => sum + file.removed, 0);
   function review(path?: string, diff = changes.diff) { layer.dismiss(true); showDiff(path ? `本轮变更 · ${path}` : '本轮变更', diff); }
-  return <div className="turn-change-dock" aria-label="当前轮次变更">
+  return <div className="turn-change-dock" data-changed-file-count={changes.files.length} aria-label="当前轮次变更">
     <div className="turn-change-anchor" ref={layer.root} onKeyDown={layer.navigate}>
       <button className="turn-change-chip" aria-label={`本轮 ${changes.files.length} 个文件已更改，新增 ${added} 行，删除 ${removed} 行`} aria-expanded={open} aria-controls={open ? layer.id : undefined} aria-haspopup="menu" onClick={() => setOpen(value => !value)} onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}>
         <span>{changes.files.length} 个文件已更改</span><span className="turn-change-numbers"><span className="change-added">+{added}</span><span className="change-removed">−{removed}</span></span><ChevronDown size={13} className={open ? 'is-open' : ''}/>

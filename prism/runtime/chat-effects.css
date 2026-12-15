@@ -1,0 +1,47 @@
+/* Cursor and status indicators are overlays. They do not change layout,
+   selection, focus, or the original non-animated activity indicators. */
+.reply-text:has(> .reply-cursor) {position:relative;}
+.reply-cursor,.session-ring {display:none;pointer-events:none;user-select:none;}
+@property --sc-ring-angle {
+  syntax:"<angle>";
+  initial-value:0deg;
+  inherits:false;
+}
+@keyframes sc-ring-flow {to {--sc-ring-angle:360deg;}}
+@keyframes sc-ring-wait {from {opacity:.42;} to {opacity:1;}}
+@keyframes sc-ring-finish {0% {opacity:0;} 16%,56% {opacity:1;} 100% {opacity:0;}}
+@keyframes sc-stream {to {background-position:0 100%;}}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-codex-prism-stream-cursor] .reply-cursor:not([hidden]) {
+    display:block;position:absolute;inset:0 auto auto 0;width:2.5px;border-radius:3px;
+    background:linear-gradient(var(--cp-tint),#997fee,var(--cp-tint),#997fee,var(--cp-tint)) 0 0/100% 200%;
+    box-shadow:0 0 7px color-mix(in srgb,var(--cp-tint) 45%,transparent);
+    animation:sc-stream 1.7s linear infinite;
+  }
+  html[data-codex-prism-session-ring] .sidebar-chat-row {position:relative;}
+  html[data-codex-prism-session-ring] .session-ring:is([data-phase],[data-finish]) {
+    display:block;position:absolute;inset:0;z-index:1;border-radius:inherit;padding:1.5px;
+    mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    mask-composite:exclude;
+  }
+  .session-ring[data-phase=running] {
+    background:conic-gradient(from var(--sc-ring-angle),#699af950,#8980ff 21%,#a690fc44 38%,#7b9bff24 65%,#60baff 86%,#699af950);
+    animation:sc-ring-flow 3.8s linear infinite;
+  }
+  .session-ring[data-phase=waiting] {
+    background:linear-gradient(100deg,#d99532,#ffd48c,#d99532);
+    animation:sc-ring-wait 1.1s ease-in-out infinite alternate;
+  }
+  .session-ring[data-finish] {background:#4ac88a;animation:sc-ring-finish 1.6s ease-out forwards;}
+  .session-ring[data-finish=error] {background:#f36c70;}
+  html[data-codex-prism-win-blur] :is(.session-ring[data-phase],.reply-cursor:not([hidden])) {animation-play-state:paused;}
+}
+.cp-input-fx {
+  display:block;position:absolute;pointer-events:none;user-select:none;z-index:11;
+  background:var(--cp-tint);border-radius:100%;transform-origin:left center;
+}
+.cp-input-fx.trail {
+  border-radius:4px;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--cp-tint) 60%,transparent));
+}
+.cp-input-fx.spark {box-shadow:0 0 4px var(--cp-tint);}

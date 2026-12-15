@@ -78,6 +78,34 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async()=>root.unmount()); container.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function render() { await act(async()=>{root.render(<App/>); await new Promise(resolve=>setTimeout(resolve,30));}); }
+it('opens the optional appearance drawer without leaving chat and disables its shortcut when switched off', async () => {
+  localStorage.setItem('supercode.preferences', JSON.stringify({ drawerEnabled: true, petEnabled: true }));
+  await render();
+  const press = (code: string) => act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: code === 'KeyP' ? 'P' : code, code, altKey: true, shiftKey: true }));
+  });
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(container.querySelector('.composer-pet')).not.toBeNull();
+  await press('KeyP');
+  await act(async () => { await vi.dynamicImportSettled(); });
+  const drawer = () => document.getElementById('codex-prism-dock-host')!.shadowRoot!;
+  const opened = () => drawer().host.getAttribute('data-dock-open') === '1';
+  const click = async (selector: string) => act(async () => drawer().querySelector<HTMLButtonElement>(selector)!.click());
+  expect(opened()).toBe(true);
+  await click('[data-tab="mascot"]');
+  await click('[aria-label="像素伙伴"]');
+  expect(container.querySelector('.composer-pet')).toBeNull();
+  await press('Escape');
+  expect(opened()).toBe(false);
+  await press('KeyP');
+  await click('[data-tab="system"]');
+  await click('[role="switch"][aria-label="外观抽屉"]');
+  expect(opened()).toBe(false);
+  await press('KeyP');
+  expect(opened()).toBe(false);
+  expect(container.querySelector('.workspace')?.hasAttribute('hidden')).toBe(false);
+});
+
 it('chooses a source folder separately from submitting a named project', async () => {
   vi.mocked(pickFolder).mockResolvedValueOnce(null).mockResolvedValueOnce('D:/source');
   await render();

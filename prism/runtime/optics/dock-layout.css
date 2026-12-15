@@ -1,0 +1,187 @@
+/* Obsidian Prism © 2026 RMvdesi · GPL-3.0-only · RMvdesi/obsidian-prism @ 7a8f205
+ * Adapted for Codex Prism, 2026-12-14. Private renderer scope and Codex DOM bindings. */
+/* Obsidian Prism Dock - Shadow DOM Layout, Rail, Header, Ghost and Groups
+ * Pure ASCII, zero parent-selector pseudo-class, zero universal selector.
+ */
+
+/* Host layout modes: overlay vs pinned vs drawer */
+[hidden] { display: none !important; }
+/* Right dock shell (exact block-in grid inheritance) */
+.prism-dock {
+  position: fixed;
+  top: var(--dock-titlebar-inset, 36px);
+  right: var(--dock-right-offset, 0px);
+  bottom: 0;
+  z-index: 9992;
+  width: min(var(--dock-width), 92vw);
+  max-width: calc(100vw - var(--dock-right-offset, 0px) - 8px);
+  height: calc(100vh - var(--dock-titlebar-inset, 36px));
+  border-top-left-radius: 12px;
+  display: grid;
+  grid-template:
+    "head rail" auto
+    "main rail" 1fr / minmax(0, 1fr) var(--rail-width);
+  background: var(--dock-bg);
+  backdrop-filter: var(--dock-blur);
+  -webkit-backdrop-filter: var(--dock-blur);
+  box-shadow: var(--dock-shadow);
+  overflow: hidden;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition:
+    transform 220ms var(--ease-dock),
+    opacity 180ms ease,
+    background 180ms ease,
+    width 200ms var(--ease-dock);
+}
+.prism-dock::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: var(--rail-width);
+  height: 1px;
+  background: var(--prism-top-sheen);
+  opacity: var(--sheen-opacity);
+  pointer-events: none;
+  z-index: 4;
+}
+
+:host([data-dock-open="0"]) .prism-dock,
+.prism-dock.is-closing,
+.prism-dock.is-closed {
+  -webkit-app-region: none;
+  app-region: none;
+}
+.prism-dock.is-resizing { transition: none !important; user-select: none; }
+
+/* Left-edge drag resize handle (380px - 560px) */
+.dock-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  z-index: 12;
+  cursor: ew-resize;
+  touch-action: none;
+  background: transparent;
+}
+.dock-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 1px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--prism-blade, var(--accent));
+  box-shadow: 0 0 8px var(--prism-blade-glow, var(--accent-edge));
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+.dock-resize-handle:hover::after,
+.dock-resize-handle:focus-visible::after,
+.dock-resize-handle.is-dragging::after { opacity: 0.92; }
+.dock-resize-handle:focus-visible { outline: none; }
+.dock-rail {
+  grid-area: rail;
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0 12px;
+  background: var(--rail-bg);
+  transition: opacity 180ms ease;
+}
+.rail-top-group,
+.rail-bottom-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.rail-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+  transition: background 140ms ease, color 140ms ease;
+}
+.rail-btn:hover { background: var(--group-bg); color: var(--ink-primary); }
+.rail-btn.is-active { background: var(--accent-soft); color: var(--ink-primary); }
+:host([data-theme="light"]) .dock-rail { border-left: 1px solid var(--hairline); }
+:host([data-theme="light"]) .rail-btn.is-active { background: var(--seg-active-bg); color: var(--accent); box-shadow: 0 1px 3px oklch(0.22 0.015 250 / 0.10), inset 0 0 0 1px var(--hairline); }
+
+.dock-head {
+  grid-area: head;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-rows: 46px 34px;
+  gap: 4px;
+  padding: 6px 16px 4px;
+  min-width: 0;
+  transition: opacity 180ms ease;
+}
+.dock-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.dock-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-head-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.dock-main {
+  grid-area: main;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 16px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  container-type: inline-size;
+  container-name: dock-main;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+  transition: opacity 180ms ease;
+}
+.dock-tab-panel, .dock-tab-ai, .dock-tab-system, .prism-tab-body, .wp-subtab-body, .dock-subtab-pane {
+  display: flex; flex-direction: column; gap: 16px; min-width: 0;
+}
+.dock-group, .prism-group, .dock-card, .prism-card {
+  background: var(--group-bg); border-radius: var(--radius-group); padding: 15px 16px;
+  display: flex; flex-direction: column; gap: 13px; min-width: 0;
+  transition: background 180ms ease, opacity 180ms ease;
+}
+:host([data-theme="light"]) .dock-group,
+:host([data-theme="light"]) .prism-group,
+:host([data-theme="light"]) .dock-card,
+:host([data-theme="light"]) .prism-card {
+  border: 1px solid var(--hairline);
+  box-shadow: 0 1px 2px oklch(0.22 0.015 250 / 0.05), inset 0 1px 0 oklch(1 0 0 / 0.88);
+}
+.prism-card-featured { box-shadow: inset 0 0 0 1px var(--accent-soft); }
+.dock-group.is-highlight-flash, .dock-card.is-highlight-flash, .prism-card.is-highlight-flash { animation: groupFlash 1100ms var(--ease-dock); }

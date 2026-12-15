@@ -158,3 +158,22 @@ it('formats real update times and handles future or missing timestamps', () => {
   expect(sidebarTime(now/1000+60,now)).toBe('刚刚');
   expect(sidebarTime(NaN,now)).toBe('');
 });
+
+it('shows the current task phase and flashes only on a real finish',async()=>{
+  document.documentElement.dataset.codexPrismSessionRing='1';
+  const phase=async(status:string)=>{
+    const sessions=props.sessions.map(s=>({...s,status}));
+    await act(async()=>root.render(<Sidebar {...props} sessions={sessions}/>));
+    return host.querySelector<HTMLElement>('.session-ring')!.dataset;
+  };
+  try {
+    expect((await phase('idle')).finish).toBeUndefined();
+    expect((await phase('running')).phase).toBe('running');
+    expect((await phase('waiting')).phase).toBe('waiting');
+    expect((await phase('idle')).finish).toBe('done');
+    await phase('running');
+    expect((await phase('failed')).finish).toBe('error');
+    await phase('running');
+    expect((await phase('interrupted')).finish).toBeUndefined();
+  } finally { delete document.documentElement.dataset.codexPrismSessionRing; }
+});

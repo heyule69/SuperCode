@@ -1,0 +1,324 @@
+/* SuperCode adaptation · 2026-12-14 · GPL-3.0-only · see ../NOTICE */
+/* Codex Prism — Optical surfaces. GPL-3.0-only · 2026-12-14.
+ * Palette values, caret and pixel stage adapted from RMvdesi/obsidian-prism. */
+html[data-codex-prism-enabled="1"] {
+  --cp-bg: #0e0e11;
+  --cp-side: #09090b;
+  --cp-card: #18191e;
+  --cp-ink: #f1f2f5;
+  --cp-tint: #87b6ff;
+  --cp-line: rgb(225 233 255 / 9%);
+  --cp-shade: rgb(0 0 0 / 26%);
+  --cp-sheen: rgb(255 255 255 / 9%);
+  --cp-duration: 215ms;
+  --cp-radius: 18px;
+  --cp-edge: linear-gradient(100deg,#64bef2,#9690ed 43%,#d974a0 73%,#e9b65f);
+  --cp-panel: var(--cp-card);
+  --cp-bubble: color-mix(in oklab,var(--cp-tint) 16%,var(--cp-card));
+  --cp-stripe: color-mix(in srgb,var(--cp-tint) 55%,transparent);
+}
+html[data-codex-prism-skin="warm"] {
+  --cp-bg:#141413; --cp-side:#10100f; --cp-card:#201f1c;
+  --cp-ink:#f5f0e6; --cp-tint:#ffb779; --cp-line:#f2d5bb20;
+  --cp-edge:linear-gradient(90deg,#eeb884,#de9377,#c77261);
+}
+html[data-codex-prism-theme="light"] {
+  --cp-bg:#f4f7fb; --cp-side:#e8eef6; --cp-card:#fff;
+  --cp-ink:#192237; --cp-tint:#2c6ac6; --cp-line:rgb(23 48 82 / 12%);
+  --cp-shade:rgb(30 50 82 / 9%); --cp-sheen:rgb(255 255 255 / 85%);
+}
+html[data-codex-prism-skin="alabaster"] {
+  --cp-bg:#f6f4ee; --cp-side:#ebe6dc; --cp-ink:#28211c;
+  --cp-tint:#ae5529; --cp-line:#4a2d1920;
+  --cp-edge:linear-gradient(90deg,#fabe64,#e88151,#b47863);
+}
+html[data-codex-prism-skin="tokyo"] {
+  --cp-bg:#1a1b2b; --cp-side:#141623; --cp-card:#24283d; --cp-ink:#c5d1f7; --cp-tint:#82b4ff;
+  --cp-edge:linear-gradient(105deg,#73d9fd,#84aaff,#bd9bff);
+}
+html[data-codex-prism-skin="dracula"] {
+  --cp-bg:#282936; --cp-side:#20202c; --cp-card:#333443; --cp-ink:#f7f6ef; --cp-tint:#c6a3ff;
+  --cp-edge:linear-gradient(105deg,#8ee7ff,#c6a3ff,#fa8bca);
+}
+html[data-codex-prism-skin="nord"] {
+  --cp-bg:#2e3541; --cp-side:#272e3a; --cp-card:#384253; --cp-ink:#e6ecf4; --cp-tint:#90d2de;
+  --cp-edge:linear-gradient(105deg,#a2cfae,#90d2de,#84aacc);
+}
+html[data-codex-prism-skin="porcelain"] {
+  --cp-bg:#f0f7f5; --cp-side:#e1eeeb; --cp-card:#fbfffe; --cp-ink:#183d40; --cp-tint:#12786c;
+  --cp-edge:linear-gradient(105deg,#60c3af,#52aaba,#307582);
+}
+html[data-codex-prism-skin="host"] {
+  --cp-bg: var(--codex-base-surface); --cp-card:var(--color-surface-elevated);
+  --cp-ink:var(--codex-base-ink); --cp-side:var(--codex-base-surface); --cp-tint:var(--codex-base-accent);
+}
+html[data-codex-prism-enabled="1"]:not([data-codex-prism-accent="follow"]) {
+  --cp-tint:var(--codex-prism-accent-color);
+  --cp-edge:linear-gradient(100deg,color-mix(in srgb,var(--cp-tint) 54%,#5bd9ee),var(--cp-tint),color-mix(in srgb,var(--cp-tint) 58%,#de8bc5));
+}
+html[data-codex-prism-corners="soft"] { --cp-radius:24px; --codex-corner-radius-scale:1.25!important; }
+html[data-codex-prism-corners="sharp"] { --cp-radius:10px; --codex-corner-radius-scale:.72!important; }
+html[data-codex-prism-motion="off"] { --cp-duration:0ms; }
+html[data-codex-prism-motion="reduced"] { --cp-duration:90ms; }
+html[data-codex-prism-theme="dark"]:not([data-codex-prism-skin="host"]) { color-scheme:dark!important; }
+html[data-codex-prism-theme="light"]:not([data-codex-prism-skin="host"]) { color-scheme:light!important; }
+
+html[data-codex-prism-ui-font="1"] body {
+  font-family:var(--codex-prism-ui-font),var(--font-sans,"Microsoft YaHei UI",system-ui)!important;
+  --codex-content-font-family:var(--codex-prism-ui-font),system-ui!important;
+}
+html[data-codex-prism-code-font="1"] :is(code,pre,kbd,.cm-editor,.monaco-editor) {
+  font-family:var(--codex-prism-code-font),var(--font-mono,Consolas,monospace)!important;
+}
+html[data-codex-prism-ligatures="0"] :is(pre,code) { font-variant-ligatures:none!important; }
+html[data-codex-prism-ligatures="1"] :is(pre,code) {font-variant-ligatures:common-ligatures contextual;}
+.cp-prism-rim-cv { z-index:14; border-radius:inherit; pointer-events:none; }
+html:is([data-codex-prism-bubble="aura"],[data-codex-prism-bubble="prism"]) #root :is([data-user-message-bubble],.bg-user-message) {
+  --user-message-text-color:var(--cp-ink)!important;
+  color:var(--cp-ink)!important;
+  background:linear-gradient(122deg,color-mix(in srgb,var(--cp-tint) 10%,transparent),transparent 78%),var(--cp-bubble)!important;
+  border-radius:var(--cp-radius)!important;
+  box-shadow:inset 0 1px 0 var(--cp-sheen),inset 0 0 0 1px color-mix(in srgb,var(--cp-tint) 19%,var(--cp-line)),0 5px 18px -8px var(--cp-shade)!important;
+}
+html[data-codex-prism-bubble="aura"] #root :is([data-user-message-bubble],.bg-user-message) {
+  box-shadow:inset 0 1px 0 var(--cp-sheen),0 1px 22px color-mix(in srgb,var(--cp-tint) 13%,transparent)!important;
+}
+.cp-atmosphere {
+  position:absolute; inset:0; z-index:-1; overflow:hidden; border-radius:inherit;
+  pointer-events:none; user-select:none; contain:strict;
+}
+.cp-atmosphere canvas { position:absolute; left:0; width:100%; display:block; pointer-events:none; }
+.cp-atmosphere .cp-horizon {
+  bottom:0; height:min(100%,340px); opacity:.72;
+  /* Let the glow die away before the pane clips the canvas on ultrawide windows. */
+  --cp-falloff:min(14%,190px);
+  mask-image:linear-gradient(transparent,#000 50%),
+    linear-gradient(90deg,transparent,#000 var(--cp-falloff),#000 calc(100% - var(--cp-falloff)),transparent);
+  mask-composite:intersect;
+}
+.cp-atmosphere[data-home="1"] .cp-horizon { height:min(100%,540px); }
+.cp-atmosphere .cp-runes { top:0; height:100%; mask-image:linear-gradient(transparent,#000 20%,#000 82%,transparent); opacity:.48; }
+.cp-atmosphere[data-home="1"] .cp-runes { opacity:.83; }
+#codex-prism-wallpaper-layer { position:fixed; inset:0; z-index:-2; pointer-events:none; overflow:hidden; background:var(--cp-bg); }
+.cp-wp-media {
+  position:absolute; inset:calc(var(--codex-prism-blur)*-2);
+  width:calc(100% + var(--codex-prism-blur)*4); height:calc(100% + var(--codex-prism-blur)*4);
+  max-width:none; object-fit:var(--codex-prism-fit); object-position:var(--codex-prism-pos);
+  filter:blur(var(--codex-prism-blur));
+}
+.cp-wp-dim { position:absolute; inset:0; background:var(--cp-bg); opacity:var(--codex-prism-dim); }
+html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
+  --cp-panel:color-mix(in srgb,var(--cp-card) calc(var(--codex-prism-panel-alpha)*100%),transparent);
+  --cp-bubble:color-mix(in srgb,color-mix(in srgb,var(--cp-tint) 16%,var(--cp-card)) calc(var(--codex-prism-bubble-alpha)*100%),transparent);
+  & .cp-atmosphere { opacity:.46; }
+}
+.cp-smooth-caret {
+  position:absolute; inset:0 auto auto 0; width:1.5px; border-radius:0; pointer-events:none;
+  background:var(--cp-tint); box-shadow:none; z-index:12;
+  opacity:0; visibility:hidden;
+  transition:transform 98ms cubic-bezier(.21,.73,.22,1),height 90ms ease-out;
+}
+html[data-codex-prism-motion="ultra"] .cp-smooth-caret {
+  transition:transform 138ms cubic-bezier(.22,.79,.2,1.035),height 100ms ease-out;
+}
+.cp-smooth-caret[data-codex-prism-caret-visible="1"] {
+  opacity:1; visibility:visible; animation:cp-blink 1.16s ease-in-out infinite;
+}
+.cp-smooth-caret[data-codex-prism-caret-typing="1"] {
+  animation:none;
+  background:color-mix(in srgb,var(--cp-tint) 88%,var(--cp-ink));
+}
+@keyframes cp-blink { 0%,32%,100% {opacity:1} 58%,74% {opacity:.12} }
+.cp-dual-stage {
+  position:absolute; inset-inline:0; top:-75px; height:84px; z-index:22;
+  pointer-events:none; user-select:none; overflow:visible; -webkit-app-region:no-drag;
+  & .cp-rig-mascot-actor {
+    position:absolute; inset:auto auto 0 0; width:96px; height:84px; pointer-events:none;
+    cursor:grab; touch-action:none; transition:transform .22s var(--codex-prism-spring); outline:none;
+  }
+  & .cp-rig-mascot-actor::before {
+    content:""; position:absolute; left:19px; bottom:0; width:58px; height:40px; pointer-events:auto; z-index:3;
+  }
+  & .cp-rig-mascot-actor::after {
+    content:""; position:absolute; left:26px; bottom:4px; width:44px; height:9px;
+    background:radial-gradient(ellipse,var(--cp-shade),transparent 70%); z-index:0;
+  }
+  & .cp-rig-mascot-canvas { position:relative; z-index:1; width:96px; height:84px; display:block; image-rendering:pixelated; pointer-events:none; }
+  & .cp-rig-mini-pile { position:absolute; left:12px; bottom:1px; height:32px; display:none; align-items:flex-end; pointer-events:none; }
+  & .cp-rig-mini-crab-canvas { position:absolute; inset:auto auto 0 0; width:40px; height:32px; image-rendering:pixelated; transition:transform .1s linear; }
+  & :is(.cp-rig-mascot-actor,.cp-rig-mini-crab-canvas)[data-direct="1"] { transition:none!important; }
+  & .cp-flake { position:absolute; bottom:8px; height:3px; width:3px; background:#dbf6ff; box-shadow:0 0 5px #8acdfa; }
+}
+.cp-dual-stage[data-size="sm"] { scale:1 .8; transform-origin:bottom; }
+.cp-dual-stage[data-cp-mascot-sb-yield="1"] .cp-rig-mascot-actor::before { pointer-events:none; }
+.cp-dual-stage .cp-rig-habitat-prop { right:var(--cp-prop-inset,21px)!important; transition:right 220ms var(--codex-prism-spring); }
+.cp-dual-stage[data-size="sm"] :is(.cp-rig-mascot-canvas,.cp-rig-mini-crab-canvas,.cp-rig-habitat-prop) { scale:.8 1; }
+html:is([data-codex-prism-motion="off"],[data-codex-prism-motion="reduced"]) .cp-dual-stage * { animation:none!important; transition:none!important; }
+html:has([role="dialog"][aria-modal="true"]:not([hidden]),[role="menu"][data-state="open"]) .cp-dual-stage { visibility:hidden; }
+
+html[data-codex-prism-docked="1"] #root [data-app-shell-workspace-row] {
+  width:calc(100% - var(--codex-prism-dock-space))!important;
+  max-width:calc(100% - var(--codex-prism-dock-space))!important;
+}
+html[data-codex-prism-docked="1"] #root header[data-cp-fixed-title] {
+  right:var(--codex-prism-dock-space)!important;
+}
+
+/* Shared palette for the host UI, local canvas renderers and Shadow DOM. */
+html[data-codex-prism-enabled="1"][data-codex-prism-tint="1"] {
+  --cp-tint:var(--codex-prism-tone-1);
+  --cp-edge:linear-gradient(110deg,var(--codex-prism-tone-0),var(--cp-tint) 30%,var(--codex-prism-tone-2) 72%,var(--codex-prism-tone-3));
+}
+
+/* Liquid glass. Strongest on the input, lighter on chat bubbles. */
+html[data-codex-prism-glass="1"] #root [data-composer-surface-variant][data-cp-glass] {
+  --cp-glass-amount:var(--codex-prism-glass);
+  --cp-pane-density:calc(100% - 36% * var(--cp-glass-amount));
+  --cp-lens-blur:blur(9px) saturate(1.22);
+  backdrop-filter:var(--cp-lens-blur)!important;
+  background:
+    linear-gradient(129deg,rgb(255 255 255 / calc(.115 * var(--cp-glass-amount))),transparent 22%,transparent 72%,color-mix(in srgb,var(--cp-tint) 6%,transparent)),
+    linear-gradient(176deg,color-mix(in srgb,var(--cp-tint) 5%,transparent),transparent 52%),
+    color-mix(in srgb,var(--cp-card) var(--cp-pane-density),transparent)!important;
+  box-shadow:inset 0 0 0 1px var(--cp-line),inset 0 1px 1px rgb(255 255 255 / .14),
+    inset 0 -1px 2px var(--cp-shade),0 10px 32px -8px var(--cp-shade),0 2px 5px #0000000d!important;
+  & [data-composer-body] { background-color:transparent!important; }
+  /* Pause displacement alone. Switching the tint or blur here flashes the glow. */
+  &[data-cp-glass="lens"]:not([data-cp-scrolling]) { backdrop-filter:var(--cp-lens-blur) url("#codex-prism-lens")!important; }
+}
+html[data-codex-prism-wallpaper="1"][data-codex-prism-glass="1"] #root [data-composer-surface-variant][data-cp-glass] {
+  --cp-pane-density:calc(var(--codex-prism-panel-alpha) * 100%);
+}
+.cp-glass-light {
+  border-radius:inherit; position:absolute; inset:0; z-index:13; pointer-events:none;
+  user-select:none; overflow:hidden; opacity:calc(.4 + .6 * var(--cp-glass-amount));
+  &::before,&::after { content:""; position:absolute; inset:0; border-radius:inherit; }
+  &::before { background:radial-gradient(ellipse 144px 80px at var(--cp-x,20%) var(--cp-y,0),color-mix(in srgb,var(--cp-tint) 8%,transparent),transparent); opacity:var(--cp-hot,0); transition:opacity 140ms ease; }
+  &::after {
+    padding:1px; mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    mask-composite:exclude;
+    background:radial-gradient(ellipse 142px 92px at var(--cp-x,22%) var(--cp-y,0),rgb(255 255 255 / calc(.84 * var(--cp-hot,0))),transparent),
+      linear-gradient(128deg,#ffffff9c,transparent 16%,transparent 68%,color-mix(in srgb,var(--cp-tint) 46%,transparent) 92%,#ffffff47);
+  }
+}
+html[data-codex-prism-glass="1"][data-codex-prism-wallpaper="1"]:not([data-codex-prism-bubble="classic"]) #root :is([data-user-message-bubble],.bg-user-message) {
+  backdrop-filter:blur(13px) saturate(1.18);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cp-tint) 23%,var(--cp-line)),inset 0 1px 1px #ffffff2b,0 7px 22px -10px var(--cp-shade);
+}
+html[data-codex-prism-glass="1"]:not([data-codex-prism-wallpaper="1"]) {
+  --cp-bubble:color-mix(in srgb,color-mix(in oklab,var(--cp-tint) 18%,var(--cp-card)) 76%,transparent);
+}
+@media(prefers-reduced-motion:reduce) { .cp-glass-light::before { transition:none; } }
+/* Keep optical effects off continuously scrolling surfaces when requested.
+   No changes to scrolling, keyboard handling, the editor or progress icons. */
+html[data-codex-prism-perf-mode="performance"] {
+  & #root :is([data-app-shell-fade],[data-composer-surface-variant],[data-user-message-bubble],.bg-user-message) {
+    backdrop-filter:none!important;
+  }
+  & #root [data-composer-surface-variant] {
+    background:linear-gradient(130deg,color-mix(in srgb,var(--cp-tint) 6%,transparent),transparent 55%),
+      color-mix(in srgb,var(--cp-card) 96%,transparent)!important;
+  }
+  & #root [data-app-action-timeline-scroll] > :has(> [data-thread-scroll-footer])::before {
+    backdrop-filter:none!important;
+    background:linear-gradient(transparent,var(--cp-bg))!important;
+  }
+  & .cp-atmosphere {
+    background:radial-gradient(ellipse 64% 220px at 50% 100%,color-mix(in srgb,var(--cp-tint) calc(21% * var(--codex-prism-intensity)),transparent),transparent);
+  }
+}
+html[data-codex-prism-reduce-codex-motion="1"] {
+  & #root :is(.sidebar-item,[data-app-shell-main-pane],
+      [data-app-shell-main-surface],[data-app-shell-active-page],[data-app-shell-fade],
+      [data-turn-transcript],[data-live-response-surface],[data-user-message-bubble],
+      [data-composer-surface-variant],[data-composer-trailing-controls] button),
+  & :is([role="menu"],[role="listbox"],[role="tooltip"],[role="menuitem"],[role="menuitemradio"],
+      [data-model-picker-view],[data-model-picker-list],[data-model-picker-view-toggle]) {
+    transition-duration:0s!important; transition-delay:0s!important;
+    animation-duration:1ms!important; animation-delay:0s!important;
+  }
+  & #root [data-app-action-timeline-scroll] > :has(> [data-thread-scroll-footer])::before,
+  & #root :is([data-app-shell-fade],[data-user-message-bubble],.bg-user-message) {backdrop-filter:none!important;}
+}
+
+#codex-prism-mascot-host[data-cp-resting] * { animation-play-state:paused!important; }
+
+:root {
+  --codex-base-surface: var(--bg);
+  --codex-base-accent: var(--accent);
+  --codex-base-ink: var(--text);
+  --color-surface-elevated: var(--surface);
+}
+html[data-codex-prism-enabled="1"] .workspace { isolation:isolate; position:relative; }
+html[data-codex-prism-enabled="1"] .desktop-shell[data-glass=true] {
+  --glass-rim:var(--cp-edge);
+  --r-bubble:var(--cp-radius);
+}
+html[data-codex-prism-enabled="1"]:is([data-codex-prism-tint="1"],:not([data-codex-prism-accent="follow"])) .desktop-shell {
+  --accent:var(--cp-tint);
+  --accent-soft:color-mix(in srgb,var(--cp-tint) 12%,transparent);
+  --accent-soft-strong:color-mix(in srgb,var(--cp-tint) 20%,transparent);
+}
+html[data-codex-prism-enabled="1"]:not([data-codex-prism-skin="host"]) .desktop-shell[data-prism-palette=true] {
+  --bg: var(--cp-bg);
+  --sidebar:var(--cp-side);
+  --window-bg:var(--cp-side);
+  --surface:var(--cp-card);
+  --composer-bg:var(--cp-card);
+  --text:var(--cp-ink);
+  --accent:var(--cp-tint);
+}
+html[data-codex-prism-wallpaper="1"] .desktop-shell:not([data-wallpaper=plain]) {
+  --welcome-tint:calc(var(--codex-prism-conv-overlay) * 100%);
+  --reading-tint:calc(46% + var(--codex-prism-conv-overlay) * 52%);
+}
+html[data-codex-prism-wallpaper="1"][data-codex-prism-theme="light"] .desktop-shell:not([data-wallpaper=plain]) {
+  --welcome-tint:calc(46% + var(--codex-prism-conv-overlay) * 58%);
+  --reading-tint:calc(65% + var(--codex-prism-conv-overlay) * 36%);
+}
+html[data-codex-prism-wallpaper="1"] [data-glass=true] :is(.sidebar,.settings-navigation,.right-pane) {
+  background:color-mix(in srgb,var(--sidebar) calc(var(--codex-prism-panel-alpha)*100%),transparent);
+}
+html:not([data-codex-prism-dot-background="1"]) .right-pane .side-chat {background:var(--bg);}
+html[data-codex-prism-title-style="clear"] .desktop-shell .desktop-titlebar {background:transparent;backdrop-filter:none;}
+html[data-codex-prism-title-style="mist"] .desktop-shell .desktop-titlebar {background:color-mix(in srgb,var(--window-bg) 52%,transparent); backdrop-filter:blur(14px);}
+html[data-codex-prism-title-style="veil"] .desktop-titlebar:not(:hover,:focus-within) .desktop-menu {opacity:.77;}
+[data-cp-distant] [data-user-message-bubble] {box-shadow:none!important;backdrop-filter:none!important;}
+html:not([data-codex-prism-glass="1"]) [data-composer-surface-variant] {--cp-glass-amount:0;}
+html[data-codex-prism-glass="1"] #root [data-composer-surface-variant][data-cp-glass] {box-shadow:none!important;}
+html[data-codex-prism-glass="1"] #root [data-composer-surface-variant]::after {opacity:.24;}
+html[data-codex-prism-bubble="classic"] .desktop-shell .message.user [data-user-message-bubble] {background:var(--chat-user-bg)!important;box-shadow:none!important;backdrop-filter:none!important;}
+.composer-input, [data-user-message-bubble] {position:relative;}
+html[data-codex-prism-enabled="1"] [data-glass="true"] {
+  & .attachment-strip[data-cp-rail] {flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;}
+  & .image-attachment-card[data-cp-tile] {width:min(112px,var(--cp-thumb-size,112px));aspect-ratio:1;height:auto;border:1px solid var(--glass-line);}
+  & .image-attachment-card .remove-image {backdrop-filter:blur(10px);background:rgb(12 16 25 / .66);}
+  & .composer-popover [role="menuitemradio"]:is(:hover,[aria-checked="true"]) {background:var(--accent-soft);}
+  & .composer-chip:not(:disabled):hover {background:var(--accent-soft);color:var(--text);}
+}
+html[data-codex-prism-enabled="1"] [data-glass=false] .message.user [data-user-message-bubble] {
+  background:var(--chat-user-bg)!important;color:var(--text)!important;box-shadow:none!important;border-radius:var(--r-bubble)!important;
+}
+textarea[data-codex-prism-smooth-caret="1"] {caret-color:transparent!important;}
+#codex-prism-mascot-host {top:auto;bottom:-5px;}
+.appearance-demo {display:grid;align-content:center;justify-items:center;min-height:146px;scroll-margin:18px;border-radius:12px;background:radial-gradient(ellipse at 50% 128%,var(--accent-soft-strong),transparent 72%),var(--bg);padding:12px;}
+.appearance-demo[hidden] {display:none;}
+.appearance-demo .composer-pet {width:min(90%,490px);}
+.appearance-demo[data-view=mascot] {background:radial-gradient(ellipse at 50% 110%,#4a4c81,transparent 68%),linear-gradient(#121731,#232747);}
+.appearance-demo .pet-poster {image-rendering:pixelated; width:86px; height:66px;}
+.appearance-demo[data-view=motion] .appearance-demo-input::after {content:"↑";position:absolute;display:grid;place-items:center;right:14px;top:50%;transform:translateY(-50%);height:23px;width:23px;background:var(--text);color:var(--bg);border-radius:50%;font-size:16px;}
+.appearance-demo[data-view=mascot] .appearance-demo-input {background:none;border:none;text-align:center;color:#dbe4ff;}
+.appearance-demo .composer-pet:empty {height:0;}
+.appearance-demo-input {
+  width:min(90%,490px);min-height:51px;
+  position:relative; border:1px solid var(--line); border-radius:var(--cp-radius);
+  padding:12px 16px; font-size:var(--fs-caption); color:var(--muted);
+  background:linear-gradient(120deg,var(--accent-soft),transparent),var(--composer-bg);
+}
+html[data-codex-prism-wallpaper="0"] .cp-horizon {display:none;}
+html[data-codex-prism-wallpaper="0"] .cp-runes {opacity:.29;}
+html[data-codex-prism-perf-mode] [data-glass=true] :is(.desktop-titlebar,.right-pane,.sidebar) {backdrop-filter:none;}
+@media (forced-colors:active) {
+  #codex-prism-wallpaper-layer, .cp-atmosphere, .cp-glass-light, .cp-prism-rim-cv, .cp-smooth-caret {display:none;}
+  textarea[data-codex-prism-smooth-caret="1"] {caret-color:auto!important;}
+}

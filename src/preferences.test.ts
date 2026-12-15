@@ -5,6 +5,20 @@ function stored(value: object) {
   vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'supercode.preferences' ? JSON.stringify(value) : null });
 }
 afterEach(() => vi.unstubAllGlobals());
+describe('workspace appearance', () => {
+  it('starts new and existing profiles with glass on a solid background and optional features off', () => {
+    for (const saved of [{}, { theme: 'sand', animations: false }]) {
+      stored(saved);
+      expect(loadPreferences()).toMatchObject({
+        ...saved, glassEnabled: true, wallpaperScene: 'plain', drawerEnabled: false, petEnabled: false,
+      });
+    }
+  });
+  it('accepts only known scenes and boolean effect preferences', () => {
+    stored({ wallpaperScene: '__proto__', glassEnabled: 0, drawerEnabled: 'true', petEnabled: 1 });
+    expect(loadPreferences()).toMatchObject({ wallpaperScene: 'plain', glassEnabled: true, drawerEnabled: false, petEnabled: false });
+  });
+});
 it('defaults to automatic Chinese translation and persists an explicit opt out', () => {
   stored({}); expect(loadPreferences().autoTranslateReplies).toBe(true);
   stored({ autoTranslateReplies:false }); expect(loadPreferences().autoTranslateReplies).toBe(false);
