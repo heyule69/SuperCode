@@ -415,6 +415,9 @@ fn mcp(
     }
 }
 fn discover(roots: &Roots, choices: &Choices, browse: bool) -> Catalog {
+    discover_for(roots, choices, browse, false)
+}
+fn discover_for(roots: &Roots, choices: &Choices, browse: bool, codex_only: bool) -> Catalog {
     let mut out = Catalog::default();
     let codex = read(&roots.codex.join("config.toml"), &mut out.warnings).unwrap_or_default();
     let mut plugins = codex["plugins"].as_object().cloned().unwrap_or_default();
@@ -451,6 +454,36 @@ fn discover(roots: &Roots, choices: &Choices, browse: bool) -> Catalog {
                 .push(format!("Codex 插件 {native} 的本机文件不存在"));
         }
     }
+    if !codex_only {
+        discover_claude_plugins(roots, choices, &mut out);
+    }
+    for import in &choices.imports {
+        if codex_only && import.agent != "codex" { continue; }
+        if let Some(p) = plugin(
+            import.path.clone(),
+            &import.agent,
+            &import.id,
+            import.id.clone(),
+            true,
+            true,
+            "SuperCode 导入",
+            choices,
+            &mut out.warnings,
+        ) {
+            out.plugins.push(p);
+        }
+    }
+    discover_servers(roots, choices, &codex, codex_only, &mut out);
+    if browse {
+        discover_cached_plugins(roots, choices, &mut out);
+    }
+    out.plugins.sort_by_key(|p| (!p.installed, p.agent.clone(), p.name.to_lowercase()));
+    out.mcp.sort_by_key(|p| (p.agent.clone(), p.name.to_lowercase()));
+    out.warnings.sort();
+    out.warnings.dedup();
+    out
+}
+fn discover_claude_plugins(roots: &Roots, choices: &Choices, out: &mut Catalog) {
     let settings = read(&roots.claude.join("settings.json"), &mut out.warnings).unwrap_or_default();
     let mut enabled = settings["enabledPlugins"]
         .as_object()
@@ -503,21 +536,8 @@ fn discover(roots: &Roots, choices: &Choices, browse: bool) -> Catalog {
             }
         }
     }
-    for import in &choices.imports {
-        if let Some(p) = plugin(
-            import.path.clone(),
-            &import.agent,
-            &import.id,
-            import.id.clone(),
-            true,
-            true,
-            "SuperCode 导入",
-            choices,
-            &mut out.warnings,
-        ) {
-            out.plugins.push(p);
-        }
-    }
+}
+fn discover_servers(roots: &Roots, choices: &Choices, codex: &Value, codex_only: bool, out: &mut Catalog) {
     // Plugin MCPs are distinct from standalone MCPs, with their own on/off state.
     for p in &out.plugins {
         for (name, config) in bundle(&p.path, &p.manifest, &mut out.warnings) {
@@ -555,6 +575,7 @@ fn discover(roots: &Roots, choices: &Choices, browse: bool) -> Catalog {
             ));
         }
     }
+    if codex_only { return; }
     let claude_path = if roots.claude == roots.home.join(".claude") {
         roots.home.join(".claude.json")
     } else {
@@ -587,7 +608,8 @@ fn discover(roots: &Roots, choices: &Choices, browse: bool) -> Catalog {
             choices,
         ));
     }
-    if browse {
+}
+fn discover_cached_plugins(roots: &Roots, choices: &Choices, out: &mut Catalog) {
         let ids: HashSet<_> = out
             .plugins
             .iter()
@@ -622,14 +644,6 @@ fn discover(roots: &Roots, choices: &Choices, browse: bool) -> Catalog {
                 }
             }
         }
-    }
-    out.plugins
-        .sort_by_key(|p| (!p.installed, p.agent.clone(), p.name.to_lowercase()));
-    out.mcp
-        .sort_by_key(|p| (p.agent.clone(), p.name.to_lowercase()));
-    out.warnings.sort();
-    out.warnings.dedup();
-    out
 }
 fn path_eq(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().replace('\\', "/").to_lowercase()
@@ -772,7 +786,7 @@ pub fn open_extension_folder(
 pub fn codex_overrides(app: &AppHandle, project: Option<&Path>) -> Result<Vec<String>, String> {
     let mut roots = Roots::for_app(app, None)?;
     roots.project = project.map(Path::to_owned);
-    let catalog = discover(&roots, &read_choices(app)?, false);
+    let catalog = discover_for(&roots, &read_choices(app)?, false, true);
     for mcp in catalog
         .mcp
         .iter()
@@ -991,6 +1005,10 @@ mod tests {
         );
         let result = discover(&roots, &Choices::default(), false);
         assert_eq!(result.plugins.len(), 2);
+        let codex = discover_for(&roots, &Choices::default(), false, true);
+        assert_eq!(codex.plugins.len(), 1);
+        assert!(codex.mcp.iter().all(|m| m.agent == "codex"));
+        assert_eq!(codex_overrides_for(&codex).unwrap(), codex_overrides_for(&result).unwrap());
         assert_eq!(result.plugins[0].version, "");
         assert!(result.plugins.iter().any(|p| p.version == "1.10.0"));
         let serialized = serde_json::to_string(&result).unwrap();

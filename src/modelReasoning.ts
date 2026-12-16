@@ -17,11 +17,12 @@ function claudeEfforts(model: Model, source?: ModelSource): string[] | undefined
 
 export function modelReasoningEfforts(agent: string, model?: Model, source?: ModelSource): string[] {
   if (!model) return [];
-  // These ACP adapters do not currently send an effort/config-option request.
-  if (agent === 'opencode' || agent === 'opencode-v2' || agent === 'gemini') return [];
+  if (agent === 'opencode' || agent === 'opencode-v2') return [];
+  if (agent === 'gemini' && (!('connectionId' in model) || model.connectionId !== '@official')) return [];
   const declared = model.supportedReasoningEfforts?.map(level => level.reasoningEffort);
   const published = agent === 'claude' ? claudeEfforts(model, source) : undefined;
   const transport = agent === 'claude' ? ['low', 'medium', 'high', 'xhigh', 'max']
+    : agent === 'gemini' ? ['low', 'medium', 'high', 'xhigh']
     : agent === 'pi' ? ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
     : agent === 'codex' ? ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] : [];
   return [...new Set(declared ?? published ?? [])].filter(level => transport.includes(level) && (published === undefined || published.includes(level)));

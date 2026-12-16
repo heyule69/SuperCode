@@ -143,6 +143,7 @@ impl Store {
         }
         conn.execute_batch("CREATE TABLE IF NOT EXISTS session_workspaces(session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,path TEXT NOT NULL)")?;
         crate::linkage_store::schema(&conn)?;
+        crate::sidebar::project_order::schema(&conn)?;
         conn.execute_batch(
             "CREATE INDEX IF NOT EXISTS sessions_connection ON sessions(connection_id)",
         )?;
@@ -629,7 +630,7 @@ impl Store {
         };
         let mut conn = self.0.lock().map_err(|e| e.to_string())?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
-        tx.execute(
+        let inserted = tx.execute(
             "INSERT OR IGNORE INTO projects(id,name,path) VALUES(?1,?2,?3)",
             params![project.id, project.name, project.path],
         )
@@ -647,11 +648,7 @@ impl Store {
                 },
             )
             .map_err(|e| e.to_string())?;
-        tx.execute(
-            "UPDATE sidebar_items SET removed=0 WHERE kind='project' AND id=?1",
-            [&saved.id],
-        )
-        .map_err(|e| e.to_string())?;
+        crate::sidebar::project_order::show_project(&tx, &saved.id, inserted == 1)?;
         tx.commit().map_err(|e| e.to_string())?;
         Ok(saved)
     }
@@ -703,6 +700,17 @@ impl Store {
         agent: &str,
         connection_id: Option<&str>,
     ) -> Result<Session> {
+        self.insert_projectless_session(root, model, agent, connection_id, uuid::Uuid::new_v4())
+    }
+
+    pub(crate) fn insert_projectless_session(
+        &self,
+        root: &Path,
+        model: Option<String>,
+        agent: &str,
+        connection_id: Option<&str>,
+        id: uuid::Uuid,
+    ) -> Result<Session> {
         if !root.is_absolute() {
             return Err("聊天目录必须是绝对路径".into());
         }
@@ -713,7 +721,7 @@ impl Store {
             Some(id) => self.route_for(agent, id)?.id,
             None => self.default_connection(agent)?,
         };
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = id.to_string();
         let folder = root
             .join(chrono::Local::now().format("%Y-%m-%d").to_string())
             .join(format!("chat-{id}"));
@@ -752,6 +760,17 @@ impl Store {
         agent: &str,
         connection_id: Option<&str>,
     ) -> Result<Session> {
+        self.insert_configured_session(project_id, model, agent, connection_id, uuid::Uuid::new_v4())
+    }
+
+    pub(crate) fn insert_configured_session(
+        &self,
+        project_id: &str,
+        model: Option<String>,
+        agent: &str,
+        connection_id: Option<&str>,
+        id: uuid::Uuid,
+    ) -> Result<Session> {
         if !crate::agents::IDS.contains(&agent) {
             return Err("该 Agent 尚未接入执行".into());
         }
@@ -760,7 +779,7 @@ impl Store {
             Some(id) => self.route_for(agent, id)?.id,
             None => self.default_connection(agent)?,
         };
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = id.to_string();
         self.0.lock().map_err(|e|e.to_string())?.execute(
             "INSERT INTO sessions(id,project_id,title,agent,model,status,updated_at,connection_id) VALUES(?1,?2,'新会话',?5,?3,'idle',?4,?6)",params![id,project_id,model,now(),agent,connection]
         ).map_err(|e|e.to_string())?;
@@ -803,12 +822,20 @@ impl Store {
     }
 
     pub fn claim(&self, id: &str) -> Result<()> {
-        let conn = self.0.lock().map_err(|e| e.to_string())?;
-        let changed=conn.execute("UPDATE sessions SET status='starting',turn_id=NULL,updated_at=?2 WHERE id=?1 AND archived=0 AND status NOT IN ('starting','running','waiting')",params![id,now()]).map_err(|e|e.to_string())?;
+        self.claim_chat(id, true)
+    }
+
+    pub fn claim_chat(&self, id: &str, user_submission: bool) -> Result<()> {
+        let mut conn = self.0.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let changed=tx.execute("UPDATE sessions SET status='starting',turn_id=NULL,updated_at=?2 WHERE id=?1 AND archived=0 AND status NOT IN ('starting','running','waiting')",params![id,now()]).map_err(|e|e.to_string())?;
         if changed != 1 {
             return Err("该会话已有运行中的任务，或已归档".into());
         }
-        Ok(())
+        if user_submission {
+            crate::sidebar::project_order::record_use(&tx, id)?;
+        }
+        tx.commit().map_err(|e| e.to_string())
     }
 
     pub fn claim_configuration_change(&self, id: &str) -> Result<()> {

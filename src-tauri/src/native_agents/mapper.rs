@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Mapper {
+    pub(super) workspace: Option<String>,
+    pub(super) first_text: Option<std::time::Instant>,
     pub(super) items: HashMap<String, Value>,
     pub(super) dirty: HashSet<String>,
     pub(super) message: u64,
@@ -55,6 +57,9 @@ impl Mapper {
                     match e["type"].as_str().unwrap_or("") {
                         "text_start" | "text_delta" | "thinking_start" | "thinking_delta" => {
                             let thought = e["type"].as_str().unwrap().starts_with("thinking");
+                            if !thought && e["delta"].as_str().is_some_and(|text| !text.trim().is_empty()) {
+                                self.first_text.get_or_insert_with(std::time::Instant::now);
+                            }
                             let existing = self.items.contains_key(&id);
                             let row=self.items.entry(id.clone()).or_insert_with(||if thought{json!({"id":id,"type":"reasoning","summary":[""],"status":"inProgress"})}else{json!({"id":id,"type":"agentMessage","messageId":format!("{}-msg-{}", t.turn, self.message),"text":"","status":"inProgress"})});
                             let old = if thought {
@@ -231,6 +236,9 @@ impl Mapper {
                         }
                     });
                     let d = u["content"]["text"].as_str().unwrap_or("");
+                    if !thought && !d.trim().is_empty() {
+                        self.first_text.get_or_insert_with(std::time::Instant::now);
+                    }
                     let old = if thought {
                         row["summary"][0].as_str().unwrap_or("")
                     } else {
@@ -279,7 +287,7 @@ impl Mapper {
                         t.turn,
                         u["toolCallId"].as_str().unwrap_or("unknown")
                     );
-                    let row=self.items.entry(id.clone()).or_insert(json!({"id":id,"type":"claudeToolCall","tool":acp_tool(u),"arguments":acp_arguments(u),"cwd":t.client.cwd,"status":"inProgress"}));
+                    let row=self.items.entry(id.clone()).or_insert(json!({"id":id,"type":"claudeToolCall","tool":acp_tool(u),"arguments":acp_arguments(u),"cwd":self.workspace.as_ref().unwrap_or(&t.client.cwd),"status":"inProgress"}));
                     update_acp_tool(row, u);
                     if let Some(c) = u.get("rawInput") {
                         row["arguments"] = tool_args(c);

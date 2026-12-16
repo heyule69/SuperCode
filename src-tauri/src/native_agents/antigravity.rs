@@ -57,6 +57,16 @@ pub(super) fn args(permission: &str) -> Vec<String> {
     args
 }
 
+pub(super) fn chat_args(app: &AppHandle, permission: &str, session: Option<&str>) -> Result<Vec<String>, String> {
+    let mut args = args(permission);
+    if crate::client_features::servers_for_session(app, session)?
+        .iter().any(|server| server.enabled && server.url.is_some())
+    {
+        args.push("--process-per-session".into());
+    }
+    Ok(args)
+}
+
 pub(super) fn validate(initialized: &Value) -> Result<(), String> {
     if initialized["protocolVersion"] != 1
         || !initialized["agentInfo"]["name"]
@@ -415,11 +425,23 @@ fn model_rows(session: &Value) -> Vec<Value> {
     let Some(model) = config_option(session, "model") else {
         return Vec::new();
     };
+    let thought = config_option(session, "thought_level").or_else(|| config_option(session, "effort"));
     let mut ids = std::collections::HashSet::new();
     options(&model["options"]).take(256).filter_map(|row| {
         let id = row["value"].as_str().filter(|id| !id.is_empty() && id.len() <= 256)?;
         if !ids.insert(id) { return None; }
-        Some(json!({"id":id,"model":id,"displayName":row["name"].as_str().unwrap_or(id),"isDefault":model["currentValue"]==id}))
+        let mut item = json!({"id":id,"model":id,"displayName":row["name"].as_str().unwrap_or(id),"isDefault":model["currentValue"]==id});
+        // ACP describes thought levels for the active model only.
+        if let Some(level) = thought.filter(|_| model["currentValue"] == id) {
+            let levels: Vec<_> = options(&level["options"]).filter_map(|v| v["value"].as_str())
+                .filter(|v| matches!(*v, "low" | "medium" | "high" | "xhigh"))
+                .map(|v| json!({"reasoningEffort":v})).collect();
+            if !levels.is_empty() {
+                item["supportedReasoningEfforts"] = json!(levels);
+                item["defaultReasoningEffort"] = level["currentValue"].clone();
+            }
+        }
+        Some(item)
     }).collect()
 }
 
@@ -535,6 +557,17 @@ rl.on("line", line => {
                 {"sessionId":"agy-fixture","configId":"mode","value":"default"},
             ])
         );
+    }
+
+    #[test]
+    fn only_the_current_model_advertises_native_thought_options() {
+        let rows = model_rows(&json!({"configOptions":[
+            {"id":"model","currentValue":"neon","options":[{"value":"neon"},{"value":"other"}]},
+            {"id":"thought_level","currentValue":"high","options":[{"value":"low"},{"value":"high"},{"value":"future"}]}
+        ]}));
+        assert_eq!(rows[0]["supportedReasoningEfforts"], json!([{"reasoningEffort":"low"},{"reasoningEffort":"high"}]));
+        assert_eq!(rows[0]["defaultReasoningEffort"], "high");
+        assert!(rows[1].get("supportedReasoningEfforts").is_none());
     }
 
     #[test]

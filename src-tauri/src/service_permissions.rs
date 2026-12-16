@@ -21,6 +21,12 @@ impl Default for Access {
     }
 }
 impl Permissions {
+    pub(super) fn discard_preparation(&self, session: &str) {
+        let mut entries = self.0.lock().unwrap();
+        if entries.get(session).is_some_and(|v| v.attempt.is_empty() && v.turn.is_none()) {
+            entries.remove(session);
+        }
+    }
     pub(super) fn token(&self, session: &str) -> String {
         self.0
             .lock()

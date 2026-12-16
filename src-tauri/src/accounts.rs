@@ -9,10 +9,20 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Mutex;
 
+const VALID_FOR: Duration = Duration::from_secs(60);
+const AGY_ACCOUNT: &str = "gemini:native";
+
+struct CheckedAccount {
+    checked: Instant,
+    status: Value,
+    models: Option<(Instant, Value)>,
+}
+
 #[derive(Default)]
 pub struct Accounts {
-    cache: Mutex<BTreeMap<String, (Instant, Value)>>,
+    cache: Mutex<BTreeMap<String, CheckedAccount>>,
     checks: [Mutex<()>; 5],
+    agy_models: Mutex<()>,
 }
 impl Accounts {
     pub(crate) async fn invalidate(&self, agent: &str) {
@@ -44,9 +54,9 @@ impl Accounts {
         let _check = self.checks[index].lock().await;
         let cache_key = format!("{agent}:{}", account_id.unwrap_or("native"));
         if !force {
-            if let Some((at, value)) = self.cache.lock().await.get(&cache_key) {
-                if at.elapsed() < Duration::from_secs(60) {
-                    return Ok(value.clone());
+            if let Some(entry) = self.cache.lock().await.get(&cache_key) {
+                if entry.checked.elapsed() < VALID_FOR {
+                    return Ok(entry.status.clone());
                 }
             }
         }
@@ -54,8 +64,44 @@ impl Accounts {
         self.cache
             .lock()
             .await
-            .insert(cache_key, (Instant::now(), value.clone()));
+            .insert(cache_key, CheckedAccount { checked: Instant::now(), status: value.clone(), models: None });
         Ok(value)
+    }
+
+    // A successful official model response proves the login is still usable.
+    // Never resurrect an invalidated account or override a more recent check.
+    pub(crate) async fn antigravity_answered(&self, started: Instant) {
+        if let Some(entry) = self.cache.lock().await.get_mut(AGY_ACCOUNT) {
+            if entry.checked <= started && entry.status["loggedIn"] == true {
+                entry.checked = Instant::now();
+            }
+        }
+    }
+
+    // Switching from a draft to its new session also asks for the model picker.
+    // Coalesce those probes without holding the account lock during CLI I/O.
+    pub(crate) async fn antigravity_models(
+        &self,
+        force: bool,
+        load: impl std::future::Future<Output = Result<Value, String>>,
+    ) -> Result<Value, String> {
+        let _probe = self.agy_models.lock().await;
+        let started = Instant::now();
+        if !force {
+            let cache = self.cache.lock().await;
+            if let Some((at, rows)) = cache.get(AGY_ACCOUNT).and_then(|entry| entry.models.as_ref()) {
+                if at.elapsed() < VALID_FOR {
+                    return Ok(rows.clone());
+                }
+            }
+        }
+        let rows = load.await?;
+        if let Some(entry) = self.cache.lock().await.get_mut(AGY_ACCOUNT) {
+            if entry.checked <= started && entry.status["loggedIn"] == true {
+                entry.models = Some((Instant::now(), rows.clone()));
+            }
+        }
+        Ok(rows)
     }
 }
 
@@ -470,6 +516,30 @@ pub async fn use_official_account(
 mod tests {
     use super::*;
     use tokio::io::{AsyncWriteExt, BufReader};
+
+    #[tokio::test]
+    async fn antigravity_reuses_verified_login_and_coalesces_only_fresh_model_probes() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let accounts = Accounts::default();
+        let calls = AtomicUsize::new(0);
+        let probe = || async { Ok(json!({"probe":calls.fetch_add(1, Ordering::SeqCst)})) };
+        let initial = Instant::now() - VALID_FOR;
+        accounts.cache.lock().await.insert(AGY_ACCOUNT.into(), CheckedAccount {
+            checked: initial, status: json!({"loggedIn":true}), models: None,
+        });
+        let (a,b) = tokio::join!(accounts.antigravity_models(false, probe()), accounts.antigravity_models(false, probe()));
+        assert_eq!(a.unwrap(), b.unwrap());
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        accounts.antigravity_answered(Instant::now()).await;
+        assert!(accounts.cache.lock().await[AGY_ACCOUNT].checked > initial);
+        assert_eq!(accounts.antigravity_models(true,probe()).await.unwrap()["probe"],1);
+        accounts.cache.lock().await.get_mut(AGY_ACCOUNT).unwrap().models.as_mut().unwrap().0 = initial;
+        assert_eq!(accounts.antigravity_models(false,probe()).await.unwrap()["probe"],2);
+        accounts.invalidate("gemini").await;
+        accounts.antigravity_answered(Instant::now()).await;
+        assert!(!accounts.cache.lock().await.contains_key(AGY_ACCOUNT));
+        assert_eq!(accounts.antigravity_models(false,probe()).await.unwrap()["probe"],3);
+    }
 
     #[test]
     fn only_subscription_accounts_are_listed_and_credentials_are_not_returned() {

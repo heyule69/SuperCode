@@ -1,6 +1,6 @@
 [package]
 name = "supercode-installer"
-version = "0.2.39"
+version = "0.2.40"
 license = "GPL-3.0-only"
 edition = "2021"
 build = "build.rs"

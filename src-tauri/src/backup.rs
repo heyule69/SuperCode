@@ -157,6 +157,7 @@ fn preflight_database(path: &Path) -> Result<()> {
             "SELECT key,value FROM settings LIMIT 0",
             "SELECT id,name,position FROM sidebar_sections LIMIT 0",
             "SELECT kind,id,pinned,unread,section_id,removed FROM sidebar_items LIMIT 0",
+            "SELECT project_id,added,recent,manual FROM sidebar_project_order LIMIT 0",
             "SELECT session_id,turn_id,agent,model,data,updated_at FROM usage_records LIMIT 0",
             "SELECT session_id,summary,through_seq FROM session_context LIMIT 0",
             "SELECT id,agent,name,config FROM agent_profiles LIMIT 0",
@@ -869,6 +870,9 @@ mod tests {
         let path = parent.join("supercode.db");
         let store = Store::from_connection(Connection::open(&path).unwrap()).unwrap();
         store.set_setting("test-value", "before").unwrap();
+        let saved_project = store.add_project(&parent.join("project")).unwrap();
+        let saved_order = serde_json::to_value(store.sidebar().unwrap()).unwrap()["projectOrder"].clone();
+        assert!(saved_order[&saved_project.id].is_object());
         let backup = parent.join("saved.supercode-backup");
         let reader = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
         export(
@@ -880,10 +884,12 @@ mod tests {
         .unwrap();
         drop(reader);
         store.set_setting("test-value", "after").unwrap();
+        store.add_project(&parent.join("newer")).unwrap();
         stage(&backup, &parent).unwrap();
         drop(store);
         before_open(&path).unwrap();
         let reopened = Store::open(&path).unwrap();
+        assert_eq!(serde_json::to_value(reopened.sidebar().unwrap()).unwrap()["projectOrder"], saved_order);
         assert_eq!(
             reopened.setting("test-value").unwrap().as_deref(),
             Some("before")

@@ -31,8 +31,14 @@ it('respects explicit unavailable and restricted provider capabilities', () => {
   expect(modelReasoningEfforts('claude', model('claude-sonnet-4-6', ['low', 'xhigh', 'max', 'ultra']))).toEqual(['low', 'max']);
   expect(modelReasoningEfforts('claude', model('proxy', ['low', 'high', 'ultra']))).toEqual(['low', 'high']);
 });
-it.each(['gemini', 'opencode'])('hides an effort control the %s adapter does not transmit', agent => {
+it.each(['gemini', 'opencode'])('does not infer %s thought levels from an arbitrary API model', agent => {
   expect(modelReasoningEfforts(agent, model('reasoner', ['low', 'high', 'ultra']))).toEqual([]);
+});
+it('offers only thought levels declared by the active Antigravity model', () => {
+  const neon = { ...model('gemini-4-neon', ['low','medium','high','xhigh','ultra']), connectionId: '@official' };
+  expect(modelReasoningEfforts('gemini', neon)).toEqual(['low','medium','high','xhigh']);
+  const other = { ...neon, connectionId:'api:other' };
+  expect(modelReasoningEfforts('gemini', other)).toEqual([]);
 });
 it('only exposes Pi levels supported by both the model and its RPC', () => {
   expect(modelReasoningEfforts('pi', model('model', ['off', 'high', 'xhigh', 'ultra']))).toEqual(['off', 'high', 'xhigh']);

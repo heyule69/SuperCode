@@ -108,7 +108,8 @@ impl Store {
             .ok_or("排队消息已发送或移除".into())
     }
     fn put_followup(&self, session: &str, payload: &Payload) -> Result<String, String> {
-        let conn = self.0.lock().map_err(|e| e.to_string())?;
+        let mut store = self.0.lock().map_err(|e| e.to_string())?;
+        let conn = store.transaction().map_err(|e| e.to_string())?;
         let count:i64=conn.query_row("SELECT count(*) FROM followups WHERE session_id=?1 OR (SELECT count(*) FROM followups)>=200",[session],|r|r.get(0)).map_err(|e|e.to_string())?;
         if count >= 20 {
             return Err("排队消息过多，请先发送或移除一些消息".into());
@@ -118,6 +119,8 @@ impl Store {
         if inserted != 1 {
             return Err("会话已归档或删除，消息未加入队列，请保留输入并切换到可用会话".into());
         }
+        crate::sidebar::project_order::record_use(&conn, session)?;
+        conn.commit().map_err(|e| e.to_string())?;
         Ok(id)
     }
     fn update_followup(&self, id: &str, status: &str, error: Option<&str>) -> Result<(), String> {
@@ -436,6 +439,18 @@ mod tests {
             effort: None,
             service_tier: None,
         }
+    }
+    #[test]
+    fn queued_project_moves_only_when_the_user_submits() {
+        let (store, chat) = fixture();
+        let other = store.add_project(std::path::Path::new("D:/other")).unwrap();
+        store.put_followup(&chat.id, &payload("排队")).unwrap();
+        let ranks = serde_json::to_value(store.sidebar().unwrap()).unwrap();
+        assert!(ranks["projectOrder"][&chat.project_id]["recent"].as_i64().unwrap()
+            > ranks["projectOrder"][&other.id]["recent"].as_i64().unwrap());
+        store.claim_chat(&chat.id, false).unwrap();
+        let dispatched = serde_json::to_value(store.sidebar().unwrap()).unwrap();
+        assert_eq!(ranks["projectOrder"], dispatched["projectOrder"]);
     }
     #[test]
     fn fifo_pausing_and_removal_preserve_unsent_messages() {

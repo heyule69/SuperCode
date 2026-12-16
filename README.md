@@ -4,7 +4,7 @@
 
 一个轻量、本地优先的多 Agent 编程桌面工作台。把 **Codex、Claude Code、OpenCode、Pi 和 Gemini CLI** 放进同一个界面，管理项目、模型连接与工具，用对话完成开发任务。
 
-当前版本 **0.2.39**，主要支持 **Windows**。桌面核心采用 Rust + Tauri 2，前端采用 React + TypeScript，聊天与配置保存在本机 SQLite 数据库中。
+当前版本 **0.2.40**，主要支持 **Windows**。桌面核心采用 Rust + Tauri 2，前端采用 React + TypeScript，聊天与配置保存在本机 SQLite 数据库中。
 
 [下载 Windows 安装包](https://github.com/heyule69/SuperCode/releases/latest) · [版本记录](https://github.com/heyule69/SuperCode/releases) · [反馈问题](https://github.com/heyule69/SuperCode/issues)
 
@@ -60,6 +60,7 @@ Google 账号可从「设置 → 模型供应商 → Gemini CLI → 添加 → G
 ### 项目、文件与代码改动
 
 - 管理多个项目与历史聊天，支持搜索、重命名、置顶、自定义分区、归档与恢复。
+- 项目默认按最近使用排序。可在「项目 → ··· → 排序方式」切换为最新添加、项目名称 A-Z 或手动排序。拖动项目或聚焦排序手柄后按 Alt + ↑ / ↓ 可调整组内顺序。
 - 将聊天分叉到当前目录或其他项目，在独立窗口中打开，或导出为 HTML / Markdown 文件分享。
 - 在工作空间浏览文件、查看 Git 变更和每轮代码改动；代码与差异支持语法高亮和行号。
 - 聊天中明确引用的文件可预览、系统打开或在文件夹中定位，支持绝对路径、相对路径和文件链接。
@@ -214,7 +215,7 @@ cargo install --locked --version 0.22.2 --root .supercode/tools cargo-audit
 
 ### 许可与对应源码
 
-SuperCode 0.2.39 整合版采用 [GNU GPL 第 3 版](LICENSE)（GPL-3.0-only），不提供担保。可下载[本版对应源码](https://github.com/heyule69/SuperCode/archive/refs/tags/v0.2.39.zip)。在 Git 检出目录按[构建说明](installer/README.md)生成 Windows 安装包。构建自己的版本无需项目发布私钥。
+SuperCode 0.2.40 整合版采用 [GNU GPL 第 3 版](LICENSE)（GPL-3.0-only），不提供担保。可下载[本版对应源码](https://github.com/heyule69/SuperCode/archive/refs/tags/v0.2.40.zip)。在 Git 检出目录按[构建说明](installer/README.md)生成 Windows 安装包。构建自己的版本无需项目发布私钥。
 
 2026-12-14，SuperCode 对 XiGuaOhh 的 Codex Prism 和 RMvdesi 的 Obsidian Prism 的界面组件进行了移植和修改。详见[变更与来源](prism/README.md)、[上游声明](prism/NOTICE)、[组件许可](prism/THIRD_PARTY_NOTICES.md)和[其他第三方许可](THIRD_PARTY_NOTICES.md)。
 

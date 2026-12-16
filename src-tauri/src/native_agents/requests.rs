@@ -26,6 +26,7 @@ pub(super) fn rebind_public_requests(
 }
 
 type Reply = oneshot::Sender<Result<Value, String>>;
+type PendingReply = (String, oneshot::Receiver<Result<Value, String>>);
 pub(super) struct Client {
     pub(super) diagnostics: Option<(AppHandle, String, Option<String>)>,
     pub(super) cwd: String,
@@ -34,6 +35,7 @@ pub(super) struct Client {
     pub(super) child: Mutex<Child>,
     pub(super) _job: process::JobGuard,
     pub(super) pending: Mutex<HashMap<String, Reply>>,
+    initialization: Mutex<Option<PendingReply>>,
     pub(super) sequence: AtomicU64,
     pub(super) pi: bool,
     gemini: bool,
@@ -101,6 +103,7 @@ impl Client {
             child: Mutex::new(child),
             _job: job,
             pending: Mutex::new(HashMap::new()),
+            initialization: Mutex::new(None),
             sequence: AtomicU64::new(1),
             alive: AtomicBool::new(true),
             pi,
@@ -217,13 +220,28 @@ impl Client {
             .await
             .map_err(|e| e.to_string())
     }
+    // Start only the ACP handshake. Validation, startup events, cancellation
+    // and all session operations stay in the ordinary send path.
+    pub(super) async fn begin_initialize(&self) -> Result<(), String> {
+        let pending = self.begin_request("initialize", init()).await?;
+        *self.initialization.lock().await = Some(pending);
+        Ok(())
+    }
     pub(super) async fn request(
         &self,
         method: &str,
         params: Value,
         seconds: u64,
     ) -> Result<Value, String> {
-        let (id, rx) = self.begin_request(method, params).await?;
+        let initialized = if method == "initialize" {
+            self.initialization.lock().await.take()
+        } else {
+            None
+        };
+        let (id, rx) = match initialized {
+            Some(pair) => pair,
+            None => self.begin_request(method, params).await?,
+        };
         let result = tokio::time::timeout(Duration::from_secs(seconds), rx).await;
         self.pending.lock().await.remove(&id);
         result

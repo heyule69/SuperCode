@@ -7,7 +7,15 @@ export interface ModelCatalog { data: Model[]; source?: ModelSource; origin?: 'p
 export interface AgentProfile { id: string; agent: string; name: string; model: string | null; hasCredential: boolean; current: boolean; officialAccount?: boolean; accountId?: string | null; providerId?: string | null; protocol?: string; plan?: string | null; source?: string; models?: string[]; endpointHost?: string; modelSource?: ModelSource; credentialError?: string }
 export interface SidebarItem { pinned: boolean; unread: boolean; sectionId: string | null }
 export interface SidebarSection { id: string; name: string }
-export interface SidebarState { projects: Record<string, SidebarItem>; sessions: Record<string, SidebarItem>; sections: SidebarSection[] }
+export type ProjectSort = 'recent' | 'added' | 'name' | 'manual';
+export interface ProjectRank { added: number; recent: number; manual: number }
+export interface SidebarState {
+  projects: Record<string, SidebarItem>;
+  sessions: Record<string, SidebarItem>;
+  sections: SidebarSection[];
+  projectSort?: ProjectSort;
+  projectOrder?: Record<string, ProjectRank>;
+}
 export interface ArchivedSession { session: Session; projectName: string; projectPath: string }
 export interface Bootstrap { projects: Project[]; sessions: Session[]; agents: Agent[]; codexPath: string | null; loadMcp: boolean; profiles: AgentProfile[]; officialAgents: string[]; connectionOrder?: Record<string, string[]>; runningConnections?: Record<string, string[]>; activeSessionIds?: string[]; sidebar?: SidebarState }
 export interface ProviderPreset { id: string; name: string; protocol: string; baseUrl: string; models: string[]; docsUrl?: string; note?: string }

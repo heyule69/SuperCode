@@ -23,6 +23,7 @@ pub(crate) mod antigravity;
 pub(crate) mod gemini_accounts;
 pub(crate) mod google_plan;
 mod mapper;
+pub(crate) mod preparation;
 mod requests;
 use mapper::*;
 use requests::*;
@@ -141,6 +142,7 @@ async fn wait_cancel(cancel: &AtomicBool) {
 pub struct Runtime {
     pub client: Mutex<Option<Arc<Turn>>>,
     warm: Mutex<Option<Warm>>,
+    pub(crate) preparation: preparation::Preparation,
     sessions: crate::session_runtimes::Sessions<Runtime>,
 }
 struct Warm {
@@ -243,6 +245,7 @@ impl Runtime {
         self.warm.lock().await.as_ref().map(|c| c.client.pid)
     }
     pub async fn release_idle(&self) {
+        self.preparation.expire().await;
         for (id, runtime) in self.sessions.entries() {
             runtime.release_idle_local().await;
             if runtime.client.lock().await.is_none() && runtime.warm.lock().await.is_none() {
@@ -329,6 +332,7 @@ impl Runtime {
         Ok(())
     }
     pub async fn shutdown(&self) {
+        self.preparation.clear().await;
         for (_, runtime) in self.sessions.entries() {
             runtime.shutdown_local().await;
         }
@@ -710,6 +714,11 @@ fn opencode_environment(
     // edit the user's OpenCode config or their project's Git configuration.
     if let Some(enabled) = snapshots {
         settings["snapshots"] = json!(enabled);
+        // SuperCode names the chat from the first user message. The native
+        // title agent would submit the entire first prompt a second time.
+        settings["agents"]["title"]["disabled"] = json!(true);
+    } else {
+        settings["agent"]["title"]["disable"] = json!(true);
     }
     let mut env = vec![("OPENCODE_CONFIG_CONTENT".into(), settings.to_string())];
     if !official {
@@ -908,6 +917,20 @@ export default function(pi) {
   });
   pi.on('agent_end', () => { snapshots.clear(); snapshotBytes=0; });
 }"#;
+async fn prepare_pi_extension(path: &Path) -> Result<(), String> {
+    // Pi instances share this module. Avoid truncating it under a concurrent
+    // importer and invalidating the module cache on every new chat.
+    static WRITE: Mutex<()> = Mutex::const_new(());
+    let _write = WRITE.lock().await;
+    match tokio::fs::read(path).await {
+        Ok(bytes) if bytes == PI_EXTENSION.as_bytes() => return Ok(()),
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.to_string()),
+    }
+    tokio::fs::write(path, PI_EXTENSION.as_bytes()).await.map_err(|e| e.to_string())
+}
+
 async fn start_for(
     app: &AppHandle,
     agent: &str,
@@ -973,14 +996,11 @@ async fn start_configured(
             let key = crate::providers::key(&config).ok_or("请先登录 Antigravity，或配置 Gemini API Key。")?;
             env.push(("GEMINI_API_KEY".into(), key.to_owned()));
         }
-        args.extend(antigravity::args(permission));
-        if !connection_test && permission != "summary"
-            && client_features::servers_for_session(app, session.map(|s| s.id.as_str()))?
-                .iter()
-                .any(|server| server.enabled && server.url.is_some())
-        {
-            args.push("--process-per-session".into());
-        }
+        args = if connection_test || permission == "summary" {
+            antigravity::args(permission)
+        } else {
+            antigravity::chat_args(app, permission, session.map(|s| s.id.as_str()))?
+        };
     } else if agent == "gemini" {
         let home = gemini::home(
             &app.state::<AppState>().data_dir,
@@ -1006,16 +1026,14 @@ async fn start_configured(
             .await
             .map_err(|e| e.to_string())?;
         let extension = crate::agents::ordinary(dir.join("supercode.mjs"));
-        tokio::fs::write(&extension, PI_EXTENSION.as_bytes())
-            .await
-            .map_err(|e| e.to_string())?;
+        prepare_pi_extension(&extension).await?;
         args.extend([
             "--mode".into(),
             "rpc".into(),
             "--extension".into(),
             extension.to_string_lossy().into(),
             "--append-system-prompt".into(),
-            client_features::instructions_for_session(app,session.map(|s|s.id.as_str()))?,
+            client_features::native_instructions(app,session.map(|s|s.id.as_str()))?,
         ]);
         if permission == "summary" {
             args.extend([
@@ -1061,6 +1079,16 @@ async fn start_configured(
         return Err("连接测试不支持此引擎".into());
     }
     crate::runtime_diagnostics::register_secrets(app, &config);
+    if !connection_test && permission != "summary"
+        && (matches!(agent, "opencode" | "opencode-v2") || config["_antigravity"] == true && config["official"] == true) {
+        if let Some(s) = session {
+            if let Some((client, events)) = app.state::<AppState>().native.preparation
+                .take(s, cwd, launch, &args, &env).await {
+                config["_initializedEarly"] = json!(true);
+                return Ok((client, events, config));
+            }
+        }
+    }
     let (client, events) = Client::start(
         probe_launch.as_ref().unwrap_or(launch),
         &args,
@@ -1397,6 +1425,7 @@ pub async fn send(
     metadata: Value,
     effort: Option<String>,
 ) -> Result<Session, String> {
+    let setup_started = std::time::Instant::now();
     let state = app.state::<AppState>();
     let session_runtime = state.native.for_session(&s.id);
     let mut slot = session_runtime.client.lock().await;
@@ -1449,6 +1478,9 @@ pub async fn send(
         .await?;
         (c, r, config, None)
     };
+    let reuse = resumed.is_some();
+    let startup_kind = if reuse { "reuse" }
+        else if config["_initializedEarly"] == true { "prepared" } else { "cold" };
     let boot = Arc::new(Turn {
         client: client.clone(),
         requests: Arc::new(Mutex::new(HashMap::new())),
@@ -1587,6 +1619,9 @@ pub async fn send(
     });
     let configure = setup_events(app, &boot, &mut rx, async {
         if agy {
+            // The warm signature already covers the account, model, effort,
+            // permission mode, workspace and tool set of this exact session.
+            if reuse { return Ok(()); }
             return antigravity::configure_session(&client, &native, &defaults, permission, selected_wire.as_deref(), effort.as_deref()).await;
         }
         if s.agent == "gemini" {
@@ -1672,7 +1707,10 @@ pub async fn send(
             .rename(&s.id, &text.chars().take(24).collect::<String>())?;
     }
     let turn = Arc::new(boot.after_setup(native));
-    let instructions = client_features::instructions_for_session(app,Some(&s.id))?;
+    // Pi already received its instructions through --append-system-prompt.
+    let instructions = if is_acp(&s.agent) {
+        client_features::native_instructions(app,Some(&s.id))?
+    } else { String::new() };
     let migration_context = if agy && s.native_id.is_some() && resume_native.is_none() {
         antigravity::legacy_context(state.store.messages(&s.id, None)?, text)
     } else { None };
@@ -1705,6 +1743,7 @@ pub async fn send(
     }
     // Write before exposing the active turn. Stop/steer must always follow the
     // original prompt on stdin, including immediately after send() returns.
+    let prompt_started = std::time::Instant::now();
     let (prompt_id, mut done) = match client.begin_request(method, params).await {
         Ok(v) => v,
         Err(e) => {
@@ -1769,8 +1808,10 @@ pub async fn send(
         None
     };
     let app = app.clone();
+    let workspace = cwd.to_owned();
     tokio::spawn(async move {
         let mut mapped = Mapper {
+            workspace: Some(workspace),
             priced: !config["baseUrl"].is_string(),
             model_context_window,
             ..Mapper::default()
@@ -1779,7 +1820,6 @@ pub async fn send(
         let mut protocol_finished = false;
         let mut drained = false;
         let mut failure = None;
-        let prompt_started = std::time::Instant::now();
         let mut response_wait_logged = false;
         let prompt_timeout = tokio::time::sleep(Duration::from_secs(3600));
         tokio::pin!(prompt_timeout);
@@ -1884,6 +1924,10 @@ pub async fn send(
             mapped.failed,
             failure.or(mapped.failure),
         );
+        if agy && config["official"] == true && completion["status"] == "completed"
+            && mapped.first_text.is_some() && drained {
+            app.state::<crate::accounts::Accounts>().antigravity_answered(setup_started).await;
+        }
         let mut slot = session_runtime.client.lock().await;
         if slot.as_ref().is_some_and(|v| Arc::ptr_eq(v, &turn)) {
             slot.take();
@@ -1913,6 +1957,12 @@ pub async fn send(
             event(&turn, "turn/completed", json!({"turn":completion})),
         );
         drop(slot);
+        crate::runtime_diagnostics::record(&app, Some(&turn.session), "agent_turn_timing", json!({
+            "source":turn.agent, "turnId":turn.turn, "startup":startup_kind,
+            "setupMs":prompt_started.duration_since(setup_started).as_millis(),
+            "firstTextMs":mapped.first_text.map(|time| time.duration_since(prompt_started).as_millis()),
+            "elapsedMs":setup_started.elapsed().as_millis()
+        }));
         let _ = app.emit("workspace-updated", ());
     });
     state.store.session(&s.id)
@@ -3482,11 +3532,14 @@ console.log('controller-role-ok');
             for mode in ["full", "ask", "read", "summary"] {
                 let google = config_for("opencode-v2", json!({"official":true}), mode);
                 assert_eq!(google["snapshots"], enabled);
+                assert_eq!(google["agents"]["title"]["disabled"], true);
+                assert_eq!(config_for("opencode", json!({}), mode)["agent"]["title"]["disable"], true);
                 assert_eq!(google["permissions"][0]["effect"], match mode {
                     "full" => "allow", "ask" => "ask", _ => "deny"
                 });
                 let api = config_for("opencode-v2", json!({"baseUrl":"https://fixture.invalid/v1"}), mode);
                 assert_eq!(api["snapshots"], enabled);
+                assert_eq!(api["agents"]["title"]["disabled"], true);
                 assert!(api["provider"]["supercode"].is_object());
                 assert_eq!(api["compaction"]["auto"], true);
                 assert!(config_for("opencode", json!({}), mode).get("snapshots").is_none());

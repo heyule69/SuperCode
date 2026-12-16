@@ -142,7 +142,7 @@ pub fn add_project(
 }
 
 #[tauri::command]
-pub fn create_session(
+pub async fn create_session(
     project_id: String,
     model: Option<String>,
     agent: Option<String>,
@@ -150,6 +150,12 @@ pub fn create_session(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<Session, String> {
+    let agent = agent.as_deref().unwrap_or("codex");
+    let id = if agent == "codex" {
+        state.runtime.claim_draft(&project_id, connection_id.as_deref(), model.as_deref()).await
+    } else {
+        state.native.preparation.claim(&project_id, agent, connection_id.as_deref(), model.as_deref()).await
+    }.unwrap_or_else(uuid::Uuid::new_v4);
     let session = if project_id.is_empty() {
         let root = if std::env::args().any(|a| a == "--smoke-test") {
             state.data_dir.join("workspaces")
@@ -159,18 +165,20 @@ pub fn create_session(
                 .map_err(|e| e.to_string())?
                 .join("SuperCode")
         };
-        state.store.create_projectless_session(
+        state.store.insert_projectless_session(
             &root,
             model,
-            agent.as_deref().unwrap_or("codex"),
+            agent,
             connection_id.as_deref(),
+            id,
         )?
     } else {
-        state.store.create_configured_session(
+        state.store.insert_configured_session(
             &project_id,
             model,
-            agent.as_deref().unwrap_or("codex"),
+            agent,
             connection_id.as_deref(),
+            id,
         )?
     };
     let _ = app.emit("workspace-updated", ());
@@ -243,7 +251,9 @@ pub async fn list_models(
         return Ok(catalog);
     }
     if agent == "gemini" && route.config["official"] == true {
-        let mut catalog = crate::native_agents::antigravity::catalog(&app).await?;
+        let mut catalog = app.state::<crate::accounts::Accounts>()
+            .antigravity_models(force_refresh == Some(true), crate::native_agents::antigravity::catalog(&app))
+            .await?;
         catalog["source"] = source;
         return Ok(catalog);
     }
@@ -390,7 +400,11 @@ pub(crate) async fn send_chat_message_inner(
     {
         return Err("请先在模型菜单中切换，切换完成后再发送消息".into());
     }
-    state.store.claim(&session_id)?;
+    if internal_review.is_some() || followup_id.is_some() {
+        state.store.claim_chat(&session_id, false)?;
+    } else {
+        state.store.claim(&session_id)?;
+    }
     // The persisted starting state now blocks installation. Release before native
     // startup so an immediately completed turn can dispatch its queued successor.
     drop(_agent_operation);
@@ -420,7 +434,7 @@ pub(crate) async fn send_chat_message_inner(
         else {prepared.metadata["linkageReview"]=json!({"round":control.round});}
     }
     if effort.as_deref().is_some_and(|v| {
-        !matches!(
+        !(v == "off" && session.agent == "pi") && !matches!(
             v,
             "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra"
         )

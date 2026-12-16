@@ -9,6 +9,9 @@ use std::{collections::HashMap, path::PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
+pub(crate) mod project_order;
+use project_order::{ProjectRank, ProjectSort};
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SidebarItem {
@@ -22,10 +25,13 @@ pub struct Section {
     pub name: String,
 }
 #[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SidebarState {
     pub projects: HashMap<String, SidebarItem>,
     pub sessions: HashMap<String, SidebarItem>,
     pub sections: Vec<Section>,
+    pub project_sort: ProjectSort,
+    pub project_order: HashMap<String, ProjectRank>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,6 +101,7 @@ impl Store {
     pub fn sidebar(&self) -> Result<SidebarState, String> {
         let conn = self.0.lock().map_err(|e| e.to_string())?;
         let mut result = SidebarState::default();
+        project_order::load(&conn, &mut result)?;
         let mut stmt = conn
             .prepare("SELECT kind,id,pinned,unread,section_id FROM sidebar_items")
             .map_err(|e| e.to_string())?;
@@ -264,11 +271,7 @@ impl Store {
             params![id, project],
         )
         .map_err(|e| e.to_string())?;
-        tx.execute(
-            "UPDATE sidebar_items SET removed=0 WHERE kind='project' AND id=?1",
-            [project],
-        )
-        .map_err(|e| e.to_string())?;
+        project_order::show_project(&tx, project, false)?;
         tx.commit().map_err(|e| e.to_string())
     }
     pub fn fork_session(&self, id: &str, project: Option<&str>) -> Result<Session, String> {
@@ -315,9 +318,13 @@ impl Store {
         let mut conn = self.0.lock().map_err(|e| e.to_string())?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         require_item(&tx, "session", id)?;
-        tx.execute("UPDATE sessions SET archived=0 WHERE id=?1", [id])
-            .map_err(|e| e.to_string())?;
-        tx.execute("UPDATE sidebar_items SET removed=0 WHERE kind='project' AND id=(SELECT project_id FROM sessions WHERE id=?1)",[id]).map_err(|e|e.to_string())?;
+        let project: Option<String> = tx.query_row(
+            "UPDATE sessions SET archived=0 WHERE id=?1 RETURNING project_id",
+            [id], |row| row.get(0),
+        ).map_err(|e| e.to_string())?;
+        if let Some(project) = project {
+            project_order::show_project(&tx, &project, false)?;
+        }
         tx.commit().map_err(|e| e.to_string())
     }
     pub fn delete_session(&self, id: &str) -> Result<(), String> {
@@ -411,6 +418,16 @@ fn changed(app: &AppHandle) {
 #[tauri::command]
 pub fn get_sidebar_state(state: State<'_, AppState>) -> Result<SidebarState, String> {
     state.store.sidebar()
+}
+#[tauri::command]
+pub fn set_project_sort(
+    mode: ProjectSort,
+    order: Option<Vec<String>>,
+    app: AppHandle,
+) -> Result<(), String> {
+    app.state::<AppState>().store.set_project_sort(mode, order)?;
+    changed(&app);
+    Ok(())
 }
 #[tauri::command]
 pub fn update_sidebar_item(

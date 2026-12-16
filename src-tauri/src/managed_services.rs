@@ -742,6 +742,26 @@ pub async fn reap(app: &tauri::AppHandle) {
     }
 }
 
+pub(crate) fn discard_preparation(app: &tauri::AppHandle, session: &str) {
+    app.state::<Services>().permissions.discard_preparation(session);
+}
+// Draft children need an identity in their environment, but an abandoned
+// process must not retain the application or leave an unused token behind.
+pub(crate) struct DraftToken {
+    permissions: Arc<permissions::Permissions>,
+    session: Option<String>,
+}
+pub(crate) fn draft_token(app: &tauri::AppHandle, id: &str) -> DraftToken {
+    DraftToken { permissions: app.state::<Services>().permissions.clone(), session: Some(id.into()) }
+}
+impl DraftToken {
+    pub(crate) fn claim(mut self) { self.session = None; }
+}
+impl Drop for DraftToken {
+    fn drop(&mut self) {
+        if let Some(id) = &self.session { self.permissions.discard_preparation(id); }
+    }
+}
 pub fn prepare(app: &tauri::AppHandle, session: &str, permission: &str) -> String {
     app.state::<Services>()
         .permissions

@@ -1,10 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { emptySidebar, exportFilename, projectSessions, sidebarAreas, sidebarGroups } from './sidebarState';
+import { emptySidebar, exportFilename, projectSessions, reorderedProjectIds, sidebarAreas, sidebarGroups } from './sidebarState';
 import type { Project, Session, SidebarState } from './types';
 const projects: Project[] = [{ id:'p1',name:'项目一',path:'D:/one' }, { id:'p2',name:'项目二',path:'D:/two' }];
 const session = (id:string,projectId='p1'):Session => ({ id, projectId,title:id,agent:'claude',model:null,nativeId:null,status:'idle',updatedAt:0,turnId:null });
 const sessions=[session('s1'),session('s2'),session('s3','p2'),session('missing','gone')];
 describe('sidebar grouping',()=>{
+  it('keeps the four orders independent, including natural numeric name order', () => {
+    const rows = ['10', '2', '1'].map(id => ({ id, path: id, name: '项目 ' + id }));
+    const state: SidebarState = { ...emptySidebar, projectOrder: {
+      '10': { added: 1, recent: 5, manual: 2 },
+      '2': { added: 3, recent: 3, manual: 1 },
+      '1': { added: 2, recent: 4, manual: 3 },
+    } };
+    const order = (projectSort: SidebarState['projectSort']) =>
+      sidebarGroups(rows, [], { ...state, projectSort })[0].projects.map(p => p.id);
+    expect(order('recent')).toEqual(['10', '1', '2']);
+    expect(order('added')).toEqual(['2', '1', '10']);
+    expect(order('name')).toEqual(['1', '2', '10']);
+    expect(order('manual')).toEqual(['1', '10', '2']);
+    expect(rows.map(p => p.id)).toEqual(['10', '2', '1']);
+  });
+  it('moves only within a group and does not save a no-op or cross-section drop', () => {
+    const rows = ['a','b','c','d','e','f'].map(id => ({ id, path: id, name: id }));
+    const work = { pinned: false, unread: false, sectionId: 'work' };
+    const state: SidebarState = { ...emptySidebar, sections: [{ id: 'work', name: '工作' }],
+      projects: { c: { ...work, pinned: true }, d: work, e: work }, projectSort: 'name' };
+    const groups = sidebarAreas(rows, [session('direct','')], state).projects;
+    expect(reorderedProjectIds(groups, 'a', 'f', true)).toEqual(['c','b','f','a','d','e']);
+    expect(reorderedProjectIds(groups, 'e', 'd', false)).toEqual(['c','a','b','f','e','d']);
+    expect(reorderedProjectIds(groups, 'a', 'b', false)).toBeNull();
+    expect(reorderedProjectIds(groups, 'a', 'c', false)).toBeNull();
+    expect(reorderedProjectIds(groups, 'b', 'd', true)).toBeNull();
+    expect(reorderedProjectIds(groups, 'f', 'f', true)).toBeNull();
+  });
+  it('shows a newly added project first even when its name sorts last and it has no chats', () => {
+    const state = { ...emptySidebar, projectOrder: {
+      p1: { added: 1, recent: 2, manual: 1 }, p2: { added: 3, recent: 3, manual: 3 },
+    } };
+    expect(sidebarAreas(projects, [session('s1')], state).projects[0].projects.map(p => p.id)).toEqual(['p2', 'p1']);
+  });
   it('places pins first and does not duplicate pinned projects or chats',()=>{
     const state:SidebarState={projects:{p2:{pinned:true,unread:false,sectionId:null}},sessions:{s1:{pinned:true,unread:false,sectionId:null}},sections:[]};
     const groups=sidebarGroups(projects,sessions,state);

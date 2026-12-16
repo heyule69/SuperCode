@@ -329,6 +329,21 @@ export default function App() {
   const stopMode = (isActive(session?.status) && !!session?.turnId || linkage.state.active) && !hasDraft && !followupEditor.editingId;
   const connectionId = session?.connectionId ?? draftConnectionId ?? profiles.find(p => p.agent === agentId && p.current)?.id ?? (officialAgents.includes(agentId) ? '@official' : '@local');
   const linkageController={agentId,connectionId,modelId:model,effort,...(serviceTier?{serviceTier}:{})};
+  const composing = !busy && !!input.trim() && !input.trimStart().startsWith('/') && !linkage.enabled;
+  useEffect(() => {
+    if (!desktop || !composing || !model || !connectionId || connectionId === '@local') return;
+    const initialize = agentId === 'codex' || (!sessionId && (agentId === 'opencode' || agentId === 'opencode-v2'));
+    const account = connectionId === '@official' && ['gemini','pi','opencode-v2'].includes(agentId);
+    if (!initialize && !account) return;
+    // Depend on the transition to a nonempty draft, never the draft text.
+    const timer = window.setTimeout(() => {
+      if (document.activeElement !== textarea.current) return;
+      void call('prepare_native_chat', {
+        agent: agentId, projectId, sessionId: sessionId || null, model, connectionId, permission: permissionMode,
+      }).catch(error => console.warn('Agent 预连接失败', error));
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [composing, agentId, connectionId, model, projectId, sessionId, permissionMode]);
   const linkageExecutor=linkage.configuration?.executor??defaultLinkageChoice(agents.find(agent=>agent.connected&&agent.id!==agentId)?.id??agentId,profiles,officialAgents);
   const linkageValue:LinkageConfiguration={mode:linkage.configuration?.mode??'single',controller:linkageController,executor:linkageExecutor};
   const availableLinkageCatalogs=useMemo(()=>linkageCatalogs(agents,profiles,officialAgents,[linkageController,linkageExecutor]),[agents,profiles,officialAgents,agentId,connectionId,model,effort,linkageExecutor.agentId,linkageExecutor.connectionId,linkageExecutor.modelId]);

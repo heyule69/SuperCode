@@ -19,6 +19,60 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 function menuButton(label: string) { return [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === label)!; }
 
+it('selects the sidebar sort from the project menu and indicates the active mode', async () => {
+  await act(async () => root.render(<Sidebar {...props}/>));
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="侧栏管理"]')!.click());
+  await act(async () => menuButton('排序方式').click());
+  const choices = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+  expect(choices.map(button => button.textContent)).toEqual(['最近使用','最新添加','项目名称 A-Z','手动排序']);
+  expect(choices.map(button => button.getAttribute('aria-checked'))).toEqual(['true','false','false','false']);
+  await act(async () => choices[1].click());
+  expect(call).toHaveBeenCalledWith('set_project_sort', { mode: 'added', order: null });
+  expect(props.updated).toHaveBeenCalledOnce();
+});
+
+it('reorders with the keyboard while keeping the pinned section above and the current session selected', async () => {
+  props.projects.push({ id: 'q', name: '项目 B', path: 'D:/B' }, { id: 'pin', name: '置顶项目', path: 'D:/C' });
+  props.state.projects.pin = { pinned: true, sectionId: null, unread: false };
+  await act(async () => root.render(<Sidebar {...props}/>));
+  const first = host.querySelector<HTMLButtonElement>('[data-project-id="p"] .project-row')!;
+  const press = (key: string) => act(async () => { first.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, altKey: true, key })); });
+  await press('ArrowUp');
+  expect(call).not.toHaveBeenCalled();
+  await press('ArrowDown');
+  expect(call).toHaveBeenCalledWith('set_project_sort', { mode: 'manual', order: ['pin','q','p'] });
+  expect(props.selectProject).not.toHaveBeenCalled();
+  expect(props.setCollapsed).not.toHaveBeenCalled();
+});
+
+it('saves a pointer drag once without selecting the project, and still accepts the next normal click', async () => {
+  props.projects.push({ id: 'q', name: '项目 B', path: 'D:/B' });
+  await act(async () => root.render(<Sidebar {...props}/>));
+  const [first, second] = host.querySelectorAll<HTMLButtonElement>('.project-row');
+  first.setPointerCapture = vi.fn();
+  const hit = vi.spyOn(document, 'elementFromPoint').mockReturnValue(second);
+  const pointer = (type: string, y: number) => act(async () => {
+    first.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, button: 0, clientY: y }));
+  });
+  const click = () => act(async () => { first.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); });
+  try {
+    await pointer('pointerdown', 10);
+    await pointer('pointermove', 45);
+    expect(second.closest('.project-group')!.getAttribute('data-drop')).toBe('after');
+    await pointer('pointerup', 45);
+    await click();
+    expect(call).toHaveBeenCalledWith('set_project_sort', { mode: 'manual', order: ['q','p'] });
+    expect(props.setCollapsed).not.toHaveBeenCalled();
+    expect(props.selectProject).not.toHaveBeenCalled();
+    await pointer('pointerdown', 10);
+    await pointer('pointermove', 12);
+    await pointer('pointerup', 12);
+    await click();
+    expect(props.setCollapsed).toHaveBeenCalledOnce();
+    expect(call).toHaveBeenCalledOnce();
+  } finally { hit.mockRestore(); }
+});
+
 it('protects only chats with live child tasks and their project actions', async () => {
   props.activeSessionIds = ['项目会话'];
   await act(async () => root.render(<Sidebar {...props}/>));

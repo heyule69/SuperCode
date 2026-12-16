@@ -13,7 +13,13 @@
 .sidebar-items .project-heading { border-radius:var(--r-md); gap:0; min-height:36px; }
 .sidebar-items .project-heading:hover,.sidebar-items .project-heading:focus-within { background:var(--hover); }
 .sidebar-items .project-row:hover { background:transparent; }
-.sidebar-items .project-row { padding-right:3px; color:var(--text); font-weight:500; }
+.sidebar-items .project-row { padding-right:3px; color:var(--text); font-weight:500; touch-action:none; user-select:none; }
+.sidebar-items .project-group[data-dragging] { opacity:.55; }
+.sidebar-items .project-group[data-dragging] .project-row { cursor:grabbing; }
+.sidebar-items .project-group[data-drop] { position:relative; }
+.sidebar-items .project-group[data-drop]::after { content:""; position:absolute; inset-inline:6px; height:2px; border-radius:2px; background:var(--accent); pointer-events:none; z-index:1; }
+.sidebar-items .project-group[data-drop=before]::after { top:0; }
+.sidebar-items .project-group[data-drop=after]::after { bottom:0; }
 .project-folder-glyph { position:relative; display:block; width:16px; height:16px; flex:none; }
 .project-folder-glyph > svg { position:absolute; inset:0; width:100%; height:100%; stroke-width:1.65; transition:opacity var(--dur-1) var(--ease-std), transform var(--dur-1) var(--ease-std); }
 .project-folder-glyph > .project-folder-open { opacity:0; transform:translateY(1px) scale(.95); }

@@ -16,6 +16,7 @@ use tokio::{
 };
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
+mod preparation;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum TurnPhase {
@@ -105,6 +106,7 @@ impl TurnLifecycle {
 
 #[derive(Default)]
 pub struct Runtime {
+    draft: Mutex<Option<preparation::Draft>>,
     pub client: Mutex<Option<Arc<Client>>>,
     sessions: crate::session_runtimes::Sessions<Runtime>,
     startup: Mutex<()>,
@@ -148,6 +150,7 @@ impl Runtime {
         clients
     }
     pub async fn shutdown(&self) {
+        self.draft.lock().await.take();
         for (_, runtime) in self.sessions.entries() { runtime.shutdown_local().await; }
         self.shutdown_local().await;
     }
@@ -311,6 +314,7 @@ impl Runtime {
     }
 
     pub async fn release_idle(&self, app: &AppHandle) {
+        self.draft.lock().await.take_if(|draft| draft.expired());
         for (id, runtime) in self.sessions.entries() {
             if app.state::<AppState>().store.session(&id).is_ok_and(|s| matches!(s.status.as_str(), "starting" | "running" | "waiting")) { continue; }
             runtime.release_idle_local().await;
@@ -331,16 +335,13 @@ impl Client {
     fn has_active_connection_tasks(&self) -> bool {
         self.alive.load(Ordering::Relaxed) && self.active_connection_tasks.load(Ordering::Acquire) > 0
     }
-    async fn start(
+    fn launch(
         app: AppHandle,
-        epoch: Arc<AtomicU64>,
-        generation: u64,
         route: &crate::session_config::Route,
-        tool_configuration: u64,
         project: Option<&std::path::Path>,
         session_id: Option<String>,
-        context_configuration: crate::codex_context::Configuration,
-    ) -> Result<Self, String> {
+        context_configuration: &crate::codex_context::Configuration,
+    ) -> Result<preparation::Launch, String> {
         crate::runtime_diagnostics::register_secrets(&app, &route.config);
         if let Some(profile)=&route.profile { crate::runtime_diagnostics::register_secrets(&app, &profile.config); }
         let executable = crate::agents::resolve(&app, "codex")?.program;
@@ -396,15 +397,32 @@ impl Client {
         if let Some(id) = &session_id { command.env("SUPERCODE_SESSION_ID", id); }
         else { command.env_remove("SUPERCODE_SESSION_ID"); }
         crate::managed_services::configure(&mut command, &app, session_id.as_deref());
-        let mut child = command
+        command
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("Codex 启动失败：{e}"))?;
-        let job = process::JobGuard::attach(&child)?;
+            .stderr(std::process::Stdio::piped());
+        Ok(preparation::Launch::new(command, route, &global_config, &project_config))
+    }
+
+    async fn start(
+        app: AppHandle,
+        epoch: Arc<AtomicU64>,
+        generation: u64,
+        route: &crate::session_config::Route,
+        tool_configuration: u64,
+        project: Option<&std::path::Path>,
+        session_id: Option<String>,
+        context_configuration: crate::codex_context::Configuration,
+    ) -> Result<Self, String> {
+        let launch = Self::launch(app.clone(), route, project, session_id.clone(), &context_configuration)?;
+        let waiting = app.state::<AppState>().runtime.take_draft(session_id.as_deref(), project, &launch).await?;
+        let prepared = waiting.is_some();
+        let (mut child, job) = match waiting {
+            Some(child) => child,
+            None => launch.spawn()?,
+        };
         let pid = child.id().ok_or("Codex 进程已退出")?;
-        crate::runtime_diagnostics::record(&app, session_id.as_deref(), "agent_process_started", json!({"source":"codex","pid":pid}));
+        crate::runtime_diagnostics::record(&app, session_id.as_deref(), "agent_process_started", json!({"source":"codex","pid":pid,"prepared":prepared}));
         let input = child.stdin.take().ok_or("无法连接 Codex stdin")?;
         let output = child.stdout.take().ok_or("无法连接 Codex stdout")?;
         let stderr = child.stderr.take().ok_or("无法连接 Codex stderr")?;

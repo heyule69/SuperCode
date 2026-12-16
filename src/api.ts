@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { Bootstrap, Project, Session, Message, RpcEvent } from './types';
+import type { Bootstrap, Project, ProjectSort, Session, Message, RpcEvent } from './types';
 import { emptySidebar } from './sidebarState';
 import { reportFrontendError } from './frontendDiagnostics';
 
@@ -38,6 +38,13 @@ export async function call<T>(command: string, args: Record<string, unknown> = {
   }
   const data = readPreview();
   data.sidebar ??= structuredClone(emptySidebar);
+  const ranks = data.sidebar.projectOrder ??= Object.fromEntries(data.projects.map(({ id }, i) =>
+    [id, { added: i + 1, recent: i + 1, manual: i + 1 }]));
+  function addPreviewProject(project: Project) {
+    const next = Math.max(0, ...Object.values(ranks).map(rank => rank.recent)) + 1;
+    ranks[project.id] = { added: next, recent: next, manual: next };
+    data.projects.push(project);
+  }
   let result: unknown;
   switch (command) {
     case 'bootstrap': result = data; break;
@@ -47,7 +54,7 @@ export async function call<T>(command: string, args: Record<string, unknown> = {
       if (existing) { result = existing; break; }
       const name = typeof args.name === 'string' ? args.name.trim() : '';
       const project: Project = { id: crypto.randomUUID(), name: name || (path.split(/[\\/]/).filter(Boolean).pop() ?? path), path };
-      data.projects.push(project); writePreview(data); result = project; break;
+      addPreviewProject(project); writePreview(data); result = project; break;
     }
     case 'create_session': {
       const session: Session = { id: crypto.randomUUID(), projectId: String(args.projectId), title: '新会话', agent: String(args.agent ?? 'codex'), model: args.model ? String(args.model) : null, nativeId: null, status: 'idle', updatedAt: Date.now() / 1000, turnId: null, connectionId: args.connectionId ? String(args.connectionId) : undefined };
@@ -73,6 +80,12 @@ export async function call<T>(command: string, args: Record<string, unknown> = {
       data.sessions = data.sessions.filter(s => s.id !== args.sessionId); writePreview(data); break;
     }
     case 'get_sidebar_state': result = data.sidebar; break;
+    case 'set_project_sort': {
+      const order = args.order as string[] | null;
+      if (order) order.forEach((id, i) => { ranks[id].manual = order.length - i; });
+      data.sidebar.projectSort = args.mode as ProjectSort;
+      writePreview(data); break;
+    }
     case 'mark_session_read': {
       const session = data.sessions.find(s => s.id === args.sessionId);
       const item = data.sidebar.sessions[String(args.sessionId)];
@@ -125,7 +138,7 @@ export async function call<T>(command: string, args: Record<string, unknown> = {
     }
     case 'restore_sidebar_session': {
       const archives = JSON.parse(localStorage.getItem(archiveKey) ?? '[]') as Session[];
-      const session = archives.find(s => s.id === args.sessionId); if (session) { data.sessions.unshift(session); const removed = JSON.parse(localStorage.getItem(removedProjectsKey) ?? '[]') as Project[]; const p = removed.find(p => p.id === session.projectId); if (p && !data.projects.some(v => v.id === p.id)) data.projects.push(p); }
+      const session = archives.find(s => s.id === args.sessionId); if (session) { data.sessions.unshift(session); const removed = JSON.parse(localStorage.getItem(removedProjectsKey) ?? '[]') as Project[]; const p = removed.find(p => p.id === session.projectId); if (p && !data.projects.some(v => v.id === p.id)) addPreviewProject(p); }
       localStorage.setItem(archiveKey, JSON.stringify(archives.filter(s => s.id !== args.sessionId))); writePreview(data); break;
     }
     case 'delete_sidebar_session': {

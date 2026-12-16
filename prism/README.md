@@ -15,4 +15,4 @@
 
 本目录采用 GPL-3.0-only。保留 [LICENSE](LICENSE)、[NOTICE](NOTICE) 及 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，文件编码统一为无 BOM 的 UTF-8。应用的「关于」页列出来源与完整许可。
 
-SuperCode 0.2.39 整合版采用 [GPL-3.0-only](../LICENSE)。本版[对应源码](https://github.com/heyule69/SuperCode/tree/v0.2.39)包含应用、安装器、构建脚本和外观资源。第三方版权及署名予以保留。
+SuperCode 0.2.40 整合版采用 [GPL-3.0-only](../LICENSE)。本版[对应源码](https://github.com/heyule69/SuperCode/tree/v0.2.40)包含应用、安装器、构建脚本和外观资源。第三方版权及署名予以保留。

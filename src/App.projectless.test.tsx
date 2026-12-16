@@ -216,6 +216,22 @@ async function type(text: string) {
   const textarea = container.querySelector<HTMLTextAreaElement>('.composer textarea')!;
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(textarea,text);textarea.dispatchEvent(new Event('input',{bubbles:true}));});
 }
+it.each(['codex','opencode','opencode-v2'])('prepares %s once while composing without sending draft text or creating a session', async agent => {
+  localStorage.setItem('supercode.agent', agent);
+  data.profiles = [{...data.profiles[0], id:'api:'+agent, agent}];
+  await render();
+  const field = container.querySelector<HTMLTextAreaElement>('.composer textarea')!;
+  await act(async () => field.focus());
+  await type('这是未送出的内容');
+  await type('这是未送出的内容，继续写');
+  await act(async () => { await new Promise(resolve=>setTimeout(resolve,390)); });
+  const preparation = vi.mocked(call).mock.calls.filter(([name])=>name==='prepare_native_chat');
+  expect(preparation).toHaveLength(1);
+  expect(preparation[0][1]).toMatchObject({agent,connectionId:'api:'+agent,sessionId:null});
+  expect(JSON.stringify(preparation)).not.toContain('未送出');
+  expect(call).not.toHaveBeenCalledWith('create_session',expect.anything());
+  expect(call).not.toHaveBeenCalledWith('send_chat_message',expect.anything());
+});
 async function send() {
   await act(async()=>{container.querySelector<HTMLFormElement>('.composer')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));await new Promise(resolve=>setTimeout(resolve,30));});
 }

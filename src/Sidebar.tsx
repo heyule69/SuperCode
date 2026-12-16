@@ -7,6 +7,7 @@ import { exportFilename, projectSessions, sidebarAreas, type SidebarGroup } from
 import { isActive, type ArchivedSession, type Project, type Session, type SidebarSection, type SidebarState } from './types';
 import { SessionIndicator } from './SessionIndicator';
 import { Collapsible } from './Collapsible';
+import { useProjectReorder } from './useProjectReorder';
 
 type Target = { kind: 'project'; item: Project } | { kind: 'session'; item: Session } | { kind: 'section'; item: SidebarSection } | { kind: 'root' };
 type SessionDialog = { [Kind in 'rename' | 'share' | 'delete']: { kind: Kind; session: Session } }['rename' | 'share' | 'delete'];
@@ -14,6 +15,9 @@ type ProjectDialog = { [Kind in 'edit' | 'remove' | 'archiveProject']: { kind: K
 type Dialog = SessionDialog | ProjectDialog | { kind: 'section'; section?: SidebarSection; target?: Target } | { kind: 'archives' };
 interface MenuItem { id?: string; label: string; description?: string; icon?: LucideIcon; shortcut?: string; run?: () => void; items?: MenuItem[]; disabled?: boolean; checked?: boolean; danger?: boolean; divider?: boolean }
 const emptyActiveSessions: string[] = [];
+const projectSortOptions = [
+  ['recent', '最近使用'], ['added', '最新添加'], ['name', '项目名称 A-Z'], ['manual', '手动排序'],
+] as const;
 
 // A finished run flashes once. Mounting an existing idle chat or revisiting
 // an old error should not look like a fresh completion.
@@ -186,7 +190,14 @@ export function Sidebar(props: SidebarProps) {
     ];
   }
   function menuItems(target: Target): MenuItem[] {
-    if (target.kind === 'root') return [{ label: '新建分区…', icon: Plus, run: () => openDialog({ kind: 'section' }) }, { label: '已归档聊天', icon: Archive, run: () => openDialog({ kind: 'archives' }) }];
+    if (target.kind === 'root') return [
+      { label: '排序方式', icon: List, items: projectSortOptions.map(([mode, label]) => ({
+        label, checked: mode === (state.projectSort ?? 'recent'),
+        run: () => void command('set_project_sort', { mode, order: null }),
+      })) },
+      { label: '新建分区…', icon: Plus, divider: true, run: () => openDialog({ kind: 'section' }) },
+      { label: '已归档聊天', icon: Archive, run: () => openDialog({ kind: 'archives' }) },
+    ];
     if (target.kind === 'section') return [{ label: '重命名分区', icon: Pencil, run: () => openDialog({ kind: 'section', section: target.item }) }, { label: '移除分区', icon: X, run: () => void command('delete_sidebar_section', { id: target.item.id }) }];
     const { item } = target;
     const meta = state[target.kind === 'project' ? 'projects' : 'sessions'][item.id];
@@ -291,12 +302,19 @@ export function Sidebar(props: SidebarProps) {
     const recent = projectSessions(project.id, sessions, state)[0];
     if (recent) void selectSession(recent); else selectProject(project);
   }
-  function projectRow(project: Project) {
+  const areas = sidebarAreas(projects, sessions, state);
+  const reorder = useProjectReorder(areas.projects, !ready || blocked || working || !!dialog || !!menu,
+    order => void command('set_project_sort', { mode: 'manual', order }));
+  function projectRow(project: Project, group: SidebarGroup) {
     const expanded = !collapsed.has(project.id);
-    return <div className="project-group" key={project.id}>
+    const edge = reorder.drop?.id === project.id ? (reorder.drop.after ? 'after' : 'before') : undefined;
+    return <div className="project-group" key={project.id} data-project-id={project.id}
+      data-dragging={reorder.dragging === project.id || undefined} data-drop={edge}>
       <div className="project-heading" onContextMenu={e => show(e, { kind: 'project', item: project })}>
         <button className="icon-button project-folder" aria-label={`${expanded ? '收起' : '展开'} ${project.name} 的会话`} title={expanded ? '收起项目会话' : '展开项目会话'} aria-expanded={expanded} onClick={e => { if (e.detail < 2) toggleProject(project.id); }}><span className="project-folder-glyph" aria-hidden="true"><FolderClosed className="project-folder-closed"/><FolderOpen className="project-folder-open"/></span></button>
-        <button className={`project-row ${project.id === projectId ? 'active' : ''}`} aria-expanded={expanded} onClick={e => { if (e.detail < 2) { toggleProject(project.id); activateProject(project); } }} title={`${project.path} · 单击展开或收起会话`}><span>{project.name}</span><ChevronRight size={12} aria-hidden="true" className={`sidebar-project-chevron ${expanded ? 'is-open' : ''}`}/></button>
+        <button className={`project-row ${project.id === projectId ? 'active' : ''}`} aria-expanded={expanded}
+          {...reorder.handle(project.id, group, () => { toggleProject(project.id); activateProject(project); })}
+          title={`${project.path} · 单击展开或收起会话 · 拖动或按 Alt+↑/↓ 排序`}><span>{project.name}</span><ChevronRight size={12} aria-hidden="true" className={`sidebar-project-chevron ${expanded ? 'is-open' : ''}`}/></button>
         <button className="sidebar-row-menu" aria-label={`${project.name} 的项目菜单`} onClick={e => show(e, { kind: 'project', item: project }, true)}><MoreHorizontal size={15}/></button>
         <button className="sidebar-row-menu project-new-chat" aria-label={`在 ${project.name} 中新建聊天`} title="新建聊天" onClick={() => void createSession(project)}><SquarePen size={16}/></button>
       </div>
@@ -306,10 +324,9 @@ export function Sidebar(props: SidebarProps) {
   function renderGroup(group: SidebarGroup, direct = false) {
     return <section className="sidebar-group" key={group.id} aria-label={group.name}>
       {group.id !== 'default' && !(direct && group.id === 'recent') ? <div className="sidebar-group-heading" onContextMenu={e => { const section = state.sections.find(s => s.id === group.id); if (section) show(e, { kind: 'section', item: section }); }}>{group.id === 'pinned' ? <Pin size={12}/> : <List size={12}/>}<span>{group.name}</span>{state.sections.some(s => s.id === group.id) ? <button className="sidebar-row-menu" aria-label={`${group.name} 的分区菜单`} onClick={e => show(e, { kind: 'section', item: state.sections.find(s => s.id === group.id)! }, true)}><MoreHorizontal size={14}/></button> : null}</div> : null}
-      {group.projects.map(projectRow)}{group.sessions.map(s => chatRow(s, true))}{!group.projects.length && !group.sessions.length ? <span className="sidebar-group-empty">暂无内容</span> : null}
+      {group.projects.map(project => projectRow(project, group))}{group.sessions.map(s => chatRow(s, true))}{!group.projects.length && !group.sessions.length ? <span className="sidebar-group-empty">暂无内容</span> : null}
     </section>;
   }
-  const areas = sidebarAreas(projects, sessions, state);
   const dialogTitle = dialog?.kind === 'rename' ? '重命名聊天' : dialog?.kind === 'edit' ? '编辑项目' : dialog?.kind === 'section' ? dialog.section ? '重命名分区' : '新建分区' : dialog?.kind === 'delete' ? '永久删除聊天' : dialog?.kind === 'remove' ? '移除项目' : dialog?.kind === 'archiveProject' ? '归档项目聊天' : dialog?.kind === 'share' ? '分享聊天' : '已归档聊天';
   const shownArchives = archives.filter(row => `${row.session.title} ${row.projectName}`.toLowerCase().includes(archiveSearch.toLowerCase()));
   return <>
